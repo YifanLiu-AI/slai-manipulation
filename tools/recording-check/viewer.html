@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>SLaI · 示范数据检查</title>
+  <style>/* STYLE */</style>
+</head>
+<body>
+  <header>
+    <div class="wrap row">
+      <div class="brand">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <rect width="36" height="36" rx="10" fill="#153555"/>
+          <path fill="none" stroke="white" stroke-width="2" d="M9 25h18M11 24l5-13 9 6"/>
+          <g fill="#79e0cd"><circle cx="16" cy="11" r="3.5"/><circle cx="25" cy="17" r="3.5"/></g>
+        </svg>SLaI <span>示范数据检查</span>
+      </div>
+      <span class="local">本机处理</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="intro">
+      <h1>这段示范记录了哪些动作？</h1>
+      <p>按采集时的设备组合，检查关节列顺序、帧率和三路相机。只需数据集中的 <code>meta/info.json</code>。</p>
+    </section>
+    <noscript>请启用 JavaScript 后打开本地文件。</noscript>
+    <section id="drop" class="panel setup" aria-label="选择数据">
+      <div class="choice">
+        <h2>采集时用的是哪套设备？</h2>
+        <div class="tabs" role="group" aria-label="采集策略">
+          <button type="button" data-id="wrist" aria-pressed="true">双轴腕部<small>8 列</small></button>
+          <button type="button" data-id="wuji" aria-pressed="false">WujiHand<small>28 列</small></button>
+        </div>
+      </div>
+      <div class="load">
+        <input type="file" id="file" accept=".json,application/json" hidden>
+        <button type="button" class="primary" id="open">选择 info.json</button>
+        <small>也可以把文件拖到这里</small>
+        <div class="examples">
+          <button type="button" class="link" id="good">标准示例</button>
+          <button type="button" class="link" id="bad">错位示例</button>
+        </div>
+      </div>
+    </section>
+    <p id="error" role="alert" hidden></p>
+    <section class="results" aria-labelledby="title">
+      <div class="row">
+        <div aria-live="polite" aria-atomic="true">
+          <div class="filename" id="origin"></div>
+          <h2 id="title"></h2>
+        </div>
+        <div class="actions">
+          <button id="reset" type="button" class="link" hidden>清除文件</button>
+          <button id="download" type="button" class="secondary">导出检查结果</button>
+        </div>
+      </div>
+      <div class="numbers panel">
+        <div><small>已保存示范</small><strong id="episodes"></strong></div>
+        <div><small>记录总帧数</small><strong id="frames"></strong></div>
+        <div><small>采集帧率</small><strong id="fps"></strong></div>
+        <div><small>相机字段匹配</small><strong id="cameraCount"></strong></div>
+      </div>
+      <div class="issues" id="issues" hidden></div>
+    </section>
+    <section class="panel block" aria-labelledby="columnsTitle">
+      <h2 id="columnsTitle">关节与动作</h2>
+      <p id="note"></p>
+      <div class="segment" id="segments"></div>
+      <details id="columns">
+        <summary>展开每一列的名字</summary>
+        <div class="row">
+          <label for="feature">比较字段</label>
+          <select id="feature">
+            <option value="observation.state">observation.state</option>
+            <option value="action">action</option>
+            <option value="observation.tcp_pose">observation.tcp_pose</option>
+          </select>
+        </div>
+        <div class="scroll" tabindex="0" aria-label="列名对照">
+          <table>
+            <thead><tr><th>索引</th><th>期望列名</th><th>文件中的列名</th></tr></thead>
+            <tbody id="fields"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+    <section class="panel block" aria-labelledby="cameraTitle">
+      <h2 id="cameraTitle">相机与模型输入</h2>
+      <p>这里的对应关系来自仓库中的采集配置。打开原视频核对机位，尤其留意手腕和辅助视角。</p>
+      <div id="cameras"></div>
+    </section>
+    <footer>
+      <p>只检查元数据中声明的字段。完整验收还需检查视频、逐帧数值和任务标签。</p>
+      <p>LeRobot v3 · <code id="strategy"></code></p>
+    </footer>
+  </main>
+  <script type="module">
+/* CORE */
+const references = /* REFERENCE */;
+const cameras = /* CAMERAS */;
+/* INTERFACE */
+  </script>
+</body>
+</html>

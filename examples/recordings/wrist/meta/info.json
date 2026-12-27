@@ -1,0 +1,312 @@
+{
+  "codebase_version": "v3.0",
+  "robot_type": "ur5_wrist_8dof",
+  "fps": 30,
+  "total_episodes": 2,
+  "total_frames": 360,
+  "total_tasks": 1,
+  "features": {
+    "observation.images.d435_primary_rgb": {
+      "dtype": "video",
+      "shape": [
+        480,
+        640,
+        3
+      ],
+      "names": [
+        "height",
+        "width",
+        "channels"
+      ],
+      "info": {
+        "is_depth_map": false
+      }
+    },
+    "observation.images.d405_rgb": {
+      "dtype": "video",
+      "shape": [
+        480,
+        640,
+        3
+      ],
+      "names": [
+        "height",
+        "width",
+        "channels"
+      ],
+      "info": {
+        "is_depth_map": false
+      }
+    },
+    "observation.images.d435_secondary_rgb": {
+      "dtype": "video",
+      "shape": [
+        480,
+        640,
+        3
+      ],
+      "names": [
+        "height",
+        "width",
+        "channels"
+      ],
+      "info": {
+        "is_depth_map": false
+      }
+    },
+    "observation.state": {
+      "dtype": "float32",
+      "shape": [
+        8
+      ],
+      "names": [
+        "ur5.shoulder_pan_joint.position",
+        "ur5.shoulder_lift_joint.position",
+        "ur5.elbow_joint.position",
+        "ur5.wrist_1_joint.position",
+        "ur5.wrist_2_joint.position",
+        "ur5.wrist_3_joint.position",
+        "wrist.fe.position",
+        "wrist.ru.position"
+      ]
+    },
+    "observation.tcp_pose": {
+      "dtype": "float32",
+      "shape": [
+        9
+      ],
+      "names": [
+        "x",
+        "y",
+        "z",
+        "r00",
+        "r10",
+        "r20",
+        "r01",
+        "r11",
+        "r21"
+      ]
+    },
+    "action": {
+      "dtype": "float32",
+      "shape": [
+        8
+      ],
+      "names": [
+        "ur5.tcp.vx",
+        "ur5.tcp.vy",
+        "ur5.tcp.vz",
+        "ur5.tcp.wx",
+        "ur5.tcp.wy",
+        "ur5.tcp.wz",
+        "wrist.fe.target_position",
+        "wrist.ru.target_position"
+      ]
+    },
+    "telemetry.ur5_target_qd": {
+      "dtype": "float32",
+      "shape": [
+        6
+      ],
+      "names": [
+        "joint_0",
+        "joint_1",
+        "joint_2",
+        "joint_3",
+        "joint_4",
+        "joint_5"
+      ]
+    },
+    "telemetry.actual_tcp_speed": {
+      "dtype": "float32",
+      "shape": [
+        6
+      ],
+      "names": [
+        "vx",
+        "vy",
+        "vz",
+        "wx",
+        "wy",
+        "wz"
+      ]
+    },
+    "telemetry.camera_skew_ms": {
+      "dtype": "float32",
+      "shape": [
+        2
+      ],
+      "names": [
+        "wrist_to_primary",
+        "secondary_to_primary"
+      ]
+    },
+    "telemetry.spacemouse_axes": {
+      "dtype": "float32",
+      "shape": [
+        6
+      ],
+      "names": [
+        "x",
+        "y",
+        "z",
+        "rx",
+        "ry",
+        "rz"
+      ]
+    },
+    "telemetry.spacemouse_buttons": {
+      "dtype": "int64",
+      "shape": [
+        12
+      ],
+      "names": [
+        "menu",
+        "fit",
+        "r",
+        "f",
+        "one",
+        "two",
+        "three",
+        "home",
+        "esc",
+        "alt",
+        "shift",
+        "ctrl"
+      ]
+    },
+    "telemetry.source_age_ms": {
+      "dtype": "float32",
+      "shape": [
+        6
+      ],
+      "names": [
+        "primary",
+        "wrist",
+        "secondary",
+        "ur5",
+        "wrist",
+        "spacemouse"
+      ]
+    },
+    "telemetry.device_timestamps_s": {
+      "dtype": "float64",
+      "shape": [
+        6
+      ],
+      "names": [
+        "primary",
+        "wrist",
+        "secondary",
+        "ur5",
+        "wrist",
+        "spacemouse"
+      ]
+    },
+    "telemetry.host_receive_timestamps_s": {
+      "dtype": "float64",
+      "shape": [
+        6
+      ],
+      "names": [
+        "primary",
+        "wrist",
+        "secondary",
+        "ur5",
+        "wrist",
+        "spacemouse"
+      ]
+    },
+    "telemetry.source_sequence_numbers": {
+      "dtype": "int64",
+      "shape": [
+        6
+      ],
+      "names": [
+        "primary",
+        "wrist",
+        "secondary",
+        "ur5",
+        "wrist",
+        "spacemouse"
+      ]
+    },
+    "telemetry.source_dropped_before": {
+      "dtype": "int64",
+      "shape": [
+        6
+      ],
+      "names": [
+        "primary",
+        "wrist",
+        "secondary",
+        "ur5",
+        "wrist",
+        "spacemouse"
+      ]
+    },
+    "telemetry.source_restart_counts": {
+      "dtype": "int64",
+      "shape": [
+        6
+      ],
+      "names": [
+        "primary",
+        "wrist",
+        "secondary",
+        "ur5",
+        "wrist",
+        "spacemouse"
+      ]
+    },
+    "telemetry.validity_mask": {
+      "dtype": "int64",
+      "shape": [
+        6
+      ],
+      "names": [
+        "primary",
+        "wrist",
+        "secondary",
+        "ur5",
+        "wrist",
+        "spacemouse"
+      ]
+    },
+    "timestamp": {
+      "dtype": "float32",
+      "shape": [
+        1
+      ],
+      "names": null
+    },
+    "frame_index": {
+      "dtype": "int64",
+      "shape": [
+        1
+      ],
+      "names": null
+    },
+    "episode_index": {
+      "dtype": "int64",
+      "shape": [
+        1
+      ],
+      "names": null
+    },
+    "index": {
+      "dtype": "int64",
+      "shape": [
+        1
+      ],
+      "names": null
+    },
+    "task_index": {
+      "dtype": "int64",
+      "shape": [
+        1
+      ],
+      "names": null
+    }
+  }
+}

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="109" height="22" viewBox="0 0 109 22" role="img" aria-label="LeRobot v3.0">
+  <title>LeRobot v3.0</title>
+  <clipPath id="corners"><rect width="109" height="22" rx="5"/></clipPath>
+  <g clip-path="url(#corners)">
+    <rect width="109" height="22" fill="#253e54"/>
+    <rect x="66" width="43" height="22" fill="#465981"/>
+  </g>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana,Arial,sans-serif" font-size="11">
+    <text x="33" y="15">LeRobot</text>
+    <text x="87.5" y="15">v3.0</text>
+  </g>
+</svg>
