@@ -109,6 +109,56 @@ def _all_config(config: dict, source: Path, run_id: str | None) -> tuple[dict, P
     return config, project_path(output / "pipeline.yaml")
 
 
+def _run_training_stages(generated: Path, *, smoke: bool) -> None:
+    """Run each stage against the same capture; stop at the first failure."""
+    for command in ("convert", "norm", "config", "train"):
+        child = [
+            sys.executable,
+            "-m",
+            "slai_mi.apps.pi05",
+            command,
+            "--config",
+            str(generated),
+            "--execute",
+        ]
+        if smoke and command in {"config", "train"}:
+            child.append("--smoke")
+        subprocess.run(child, check=True)
+
+
+def _inference_config(loaded: dict, *, smoke: bool) -> dict:
+    """Pair the latest numbered checkpoint with the training view that produced it."""
+    settings = _settings(loaded)
+    output = settings["smoke_output_dir"] if smoke else settings["training_output_dir"]
+    checkpoints = sorted(
+        (output / "checkpoints").glob("[0-9]*/pretrained_model"),
+        key=lambda path: int(path.parent.name),
+    )
+    if not checkpoints:
+        raise RuntimeError(f"training produced no checkpoint under {output}")
+    return {
+        "schema_version": 1,
+        "target": "offline",
+        "backend": "slai_mi.policies.pi05_lerobot:factory",
+        "checkpoint": str(checkpoints[-1]),
+        "model_python": str(settings["v3_python"]),
+        "device": "cuda",
+        "input_schema": str(settings["input_schema"]),
+        "dataset": {
+            "repo_id": settings["native_repo_id"],
+            "root": str(settings["native_v30"]),
+            "physical_v21_root": str(settings["converted"]),
+            "video_backend": "pyav",
+            "frame_index": 0,
+        },
+        "deployment": {
+            "task_prompt": loaded["policy"]["task_prompt"],
+            "max_steps": 0,
+            "inference_timeout_s": 5.0,
+        },
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("convert", "config", "norm", "train", "all"))
@@ -157,48 +207,8 @@ def main(argv: list[str] | None = None) -> int:
                 raise FileExistsError(f"PI0.5 run already exists: {generated.parent.name}")
             generated.parent.mkdir(parents=True, exist_ok=True)
             generated.write_text(yaml.safe_dump(loaded, sort_keys=False), encoding="utf-8")
-            for command in ("convert", "norm", "config", "train"):
-                child = [
-                    sys.executable,
-                    "-m",
-                    "slai_mi.apps.pi05",
-                    command,
-                    "--config",
-                    str(generated),
-                    "--execute",
-                ]
-                if args.smoke and command in {"config", "train"}:
-                    child.append("--smoke")
-                subprocess.run(child, check=True)
-            settings = _settings(loaded)
-            output = settings["smoke_output_dir"] if args.smoke else settings["training_output_dir"]
-            checkpoints = sorted(
-                (output / "checkpoints").glob("[0-9]*/pretrained_model"),
-                key=lambda path: int(path.parent.name),
-            )
-            if not checkpoints:
-                raise RuntimeError(f"training produced no checkpoint under {output}")
-            inference = {
-                "schema_version": 1,
-                "target": "offline",
-                "backend": "slai_mi.policies.pi05_lerobot:factory",
-                "checkpoint": str(checkpoints[-1]),
-                "model_python": str(settings["v3_python"]),
-                "device": "cuda",
-                "input_schema": str(settings["input_schema"]),
-                "dataset": {
-                    "repo_id": settings["native_repo_id"],
-                    "root": str(settings["native_v30"]),
-                    "physical_v21_root": str(settings["converted"]),
-                    "video_backend": "pyav",
-                    "frame_index": 0,
-                },
-                "deployment": {
-                    "task_prompt": loaded["policy"]["task_prompt"],
-                    "max_steps": 0,
-                    "inference_timeout_s": 5.0,
-                },
-            }
+            _run_training_stages(generated, smoke=args.smoke)
+            inference = _inference_config(loaded, smoke=args.smoke)
             inference_path = generated.with_name("inference.yaml")
             inference_path.write_text(yaml.safe_dump(inference, sort_keys=False), encoding="utf-8")
             print(inference_path)

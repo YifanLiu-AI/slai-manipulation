@@ -8,8 +8,6 @@ from collections.abc import Sequence
 from slai_mi.runtime import (
     CollectionDependencies,
     RealCollectionWorkflow,
-    StrategyProfileError,
-    load_strategy_profile,
 )
 from slai_mi.runtime.adapters import (
     AdapterPluginError,
@@ -22,8 +20,8 @@ from ._common import (
     load_yaml,
     print_plan,
     project_path,
-    require_real_robot_confirmation,
 )
+from ._station import prepare_station
 
 _dependencies_factory = None
 DEFAULT_STRATEGY = "ur5e_wujihand_26dof_collection"
@@ -71,15 +69,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     hardware = load_yaml(args.hardware_config)
     dataset = load_yaml(args.dataset_config)
     task = load_yaml(args.task)
-    require_real_robot_confirmation(args.execute_real, args.confirm)
-    try:
-        strategy = load_strategy_profile(args.strategy)
-        strategy.validate_for(
-            "collect_real", hardware=hardware, task=task, execute=args.execute_real
-        )
-        hardware = strategy.configure_hardware(hardware)
-    except StrategyProfileError as exc:
-        raise SystemExit(f"Real collection strategy failed: {exc}") from exc
+    strategy, hardware = prepare_station(
+        args, "collect_real", hardware, task, error_label="Real collection"
+    )
     print_plan(
         {
             "app": "collect_real",

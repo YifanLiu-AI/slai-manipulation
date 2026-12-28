@@ -1,148 +1,33 @@
 # 实验室操作手册
 
-[首页与快捷命令表](../README.md) · [采集配置](configuration.md) · [数据检查](recording-check.md) · [评测工具](evaluation.md)
+[首页与快捷命令表](../README.md) · [设备和任务](configuration.md) · [PI0.5](pi05.md) · [评测与回放](evaluation.md)
 
-这里保留 UR5、WujiHand、双轴腕部、相机和训练机的原有工作流程。短命令使用 [Bash 快捷脚本](../shell/slai-shortcuts.sh)，需要先核对 `SLAI_ROOT` 指向的项目目录。主机地址、设备序列号和任务姿态都以各自场地的验收记录为准。
+以方块入盒为例，先在工位检查控制和姿态，录一段完整示范送去训练。拿到检查点后，先用该次录制的数据重放一帧，再看真机部署计划。已完成工位配置时，可直接跳到[采集](#4-数据采集)、[训练](#6-pi05-数据转换训练和推理)或[部署](#7-真机策略部署)。
 
-查看示例元数据只需下载 [RecordingCheck.html](../RecordingCheck.html)。需要接入设备的操作者再按相应章节准备 LeRobot v3、Isaac Lab 或训练环境。
+> [!WARNING]
+> 真机采集启动时会自动归零。按现场规程核验急停、工作区、任务零位、SpaceMouse 控制方向和 Shift 旋转后再执行。`srx`、`rec`、`scx`、`scwx`、`scc`、`sm collect` 和 `sdx` 已带运动确认参数。
 
-### 旧快捷命令示例
+## 1. 每次开始先做
 
-以下命令按用途分别查阅，不能当作连续的安装步骤运行。
+在项目根目录运行 `uv sync --locked`。普通电脑可预览计划。运行真机和训练命令前，还需按[工位配置](configuration.md)和[训练环境](pi05.md)准备对应解释器、供应商驱动、采集库或模型权重。
 
-**部分示例会让设备运动、写入数据或启动训练。** 先按现场操作规程完成设备和任务验收，再由现场负责人选择对应命令。
-
-```bash
-sc --episodes 3
-scx
-scx --episodes 3  # 只有明确需要固定上限时才使用
-scc               # 兼容写法，等同连续采集
-sm collect
-sp all --run-id r11 --execute --smoke
-si --config outputs/pi05/r11/inference.yaml --execute
-sd --config outputs/pi05/r11/inference.yaml
-sv tests/test_apps_entrypoints.py
-sl
-```
-
-真机工作方式通过策略组选择。下面的命令只查看配置，不连接设备：
+在 Bash 中加载快捷脚本时，用当前目录覆盖原实验室路径。以下命令只加载函数和查看计划。
 
 ```bash
+source shell/slai-shortcuts.sh
+export SLAI_ROOT="$PWD"
 uv run slai-strategies
 uv run slai-strategies ur5e_wujihand_26dof_collection
 ```
 
-已有四个组：
+| 策略名称 | 工位怎样工作 |
+| --- | --- |
+| `ur5e_wujihand_retargeting` | SpaceMouse 控制机械臂，4K 相机将手部动作映射到 WujiHand。遥操作和命名姿态记录默认选它 |
+| `ur5e_wujihand_26dof_collection` | 正式采集默认用它。通过按键操作手势，控制 26 个自由度，文件末尾另有两个腕部零值 |
+| `ur5e_wrist_8dof_teleop` | SpaceMouse 控制机械臂，ESP32 主腕控制 OpenRB 从腕 |
+| `ur5e_wrist_8dof_collection` | 机械臂和双轴腕部同步采集三路视频，记录 8 维状态和 8 维动作 |
 
-- `ur5e_wujihand_26dof_collection`：现有正式数采；真实 26DoF，文件为兼容旧训练链路仍含两个腕部零值。
-- `ur5e_wujihand_retargeting`：SpaceMouse 控制 UR5e，4K 相机 retargeting 控制 WujiHand。
-- `ur5e_wrist_8dof_teleop`：SpaceMouse 控制 UR5e，ESP32 主腕控制 OpenRB 从腕；不启动 WujiHand。
-- `ur5e_wrist_8dof_collection`：同一组控制加三路 RGB 采集；state/action 都是实际 8DoF，不含 WujiHand 和补零腕部。
-
-`slai-collect-real` 默认选择第一组，`slai-teleop-real` 和 `slai-record-pose` 默认选择第二组。也可以显式传入 `--strategy STRATEGY_ID`。腕部组合的只读计划和执行命令为：
-
-```bash
-uv run slai-teleop-real --strategy ur5e_wrist_8dof_teleop
-uv run slai-teleop-real --strategy ur5e_wrist_8dof_teleop \
-  --execute-real --confirm I_UNDERSTAND_REAL_ROBOT_MOTION
-```
-
-腕部组合运行时，WujiHand 和采集相机被显式关闭。供应商目录 `third_party/02_Python_Client_CLI` 只读使用，腕部临时 episode 写入主项目的 `data/wrist-teleop`。
-
-4090 的待机网页服务启用 `--spacemouse-collection-launch` 后，可以直接用实体
-SpaceMouse 进入腕部正式数采：保持中央帽不动，同时按下 `Menu + Fit`，完全松开，
-再重复，共完成 3 次；3 次需在 5 秒内完成。待机服务随后释放三台相机、SpaceMouse
-和 8765 端口，再启动 `ur5e_wrist_8dof_collection` 连续采集。数采运行后，再按同样
-方式完成 3 次，会结束数采、丢弃尚未保存的当前段，并自动恢复待机网页。
-这条数采链路在启动和 Episode 收尾时的自动回零都会同时包含 UR5 和双轴腕部。
-
-腕部正式采集使用：
-
-```bash
-scw                  # 只显示计划，不连接设备
-scwx --episodes 1    # 采一段并退出
-scwx                 # 连续采集，LOCK 或 Ctrl-C 结束
-```
-
-`scwx` 会先暂停现场的独立相机服务，让采集进程独占三台 RealSense 和 8765 监控端口；采集退出后自动恢复网页服务。局域网监控台地址以现场主机配置和访问权限为准。腕部主手在程序启动时自动建立当前零点，不需要再按 ESP32 的 START 按钮。数据保存为 8D state（UR5 关节 6 + 腕部 FE/RU 实测 2）和 8D action（UR5 TCP 速度 6 + 腕部目标 2），所有腕部角度在主项目数据边界均为弧度。
-
-采完一段后的 PI0.5 一步冒烟训练命令为：
-
-```bash
-sp all --config configs/pi05_wrist_8dof.yaml \
-  --source data/lerobot/实际数据集目录 \
-  --run-id wrist8d_acceptance --execute --smoke
-```
-
-正式训练前先运行统一数据验收：
-
-```bash
-se dataset data/lerobot/实际数据集目录
-```
-
-`scx` 默认恢复旧版正式采集逻辑：启动后不限制 Episode 数量；Menu 开始一段；Fit 触发自动归零，但 Episode 在整个回零过程中继续录制，确认到达任务零位后才停止录制并保存，然后等待下一次 Menu；Esc 丢弃当前段并归零，归零后同样等待下一次 Menu，绝不主动开始录制；LOCK 或 `Ctrl-C` 才 finalize 数据集并退出。只有显式传入 `scx --episodes N` 时才会保存满 `N` 段后自动结束。归零失败，或归零期间按 LOCK/`Ctrl-C`，当前尚未提交的 Episode 不会保存。0 有效帧的 Episode 也按丢弃处理，归零后等待 Menu。
-
-原实验室标准采集的默认任务为 `task1`。数据文件中的 `observation.state` 和 `action` 是 28 维：真实 UR5 6 + WujiHand 20，最后两维 `wrist_pitch_joint`、`wrist_yaw_joint` 固定记录为 `0.0`。这两个零值只用于数据 schema，不参与真实机器人归零或运动控制。
-
-独立检查 Wuji retargeting（只开 4K USB 相机窗口，不控制机器人）：
-
-```bash
-wuji-check
-```
-
-该命令只使用 `wujihand.retarget_camera_device` 指定的 HBVCAM 4K USB 相机，序列号以现场配置为准，绝不会占用三台 RealSense 采集相机。未连接或被占用时命令会直接报错退出，不会自动换相机。
-
-把右手放入画面，窗口会绘制编号 `0-20` 的 21 个红色关键点和绿色骨架。终端出现 `LANDMARKS=21 RETARGET_DOF=20 PASS` 表示关键点与 20 维 Wuji retarget 输出均有效；按 `q` 退出。
-
-### `rec` 命名姿态记录器
-
-在任意目录运行：
-
-```bash
-rec
-```
-
-启动后直接在终端输入分组名称并回车：
-
-- 输入 `箱内`：此后采集的姿态全部进入 `箱内` 分组。
-- 再输入 `箱外`：立即新建或切换到 `箱外`，后续姿态全部进入该分组。
-- 长按 **Menu** 0.8 秒：读取当前关节位置，自动命名为 `pose_001`、`pose_002`……
-- 长按 **Fit** 0.8 秒：保存并退出。
-- `Ctrl-C`：保存已有记录并退出。
-
-第一个输入的分组名同时是 YAML 文件名，例如输入 `箱内` 会保存为 `data/pose-recordings/箱内.yaml`。之后输入的新名字仍作为该文件里的新分组。同名文件已存在时会加载并继续追加，不覆盖旧姿态。
-
-每次捕获和新建分组都会立即写盘。`rec` 会开启 SpaceMouse UR5 遥操作和 Wuji 相机 retargeting，并通过原有 supervisor、watchdog、速度/关节/温度限制控制真机。终端只有在 retarget 相机实际初始化完成后才显示“Wuji retargeting 已启动”。
-
-**运行 `rec` 会让机器人实际运动。** 开始前确认现场安全、急停可用、任务零位和控制配置正确。
-
-当前真机实际控制仍是 `UR5 6 + WujiHand 20 = 26 DoF`；`task1` 数据另外保留两个固定零值 wrist 字段以匹配 28 维训练 schema。两个 wrist 值不是实测值，不能用于声称已经获得真实 28 DoF 传感器数据。
-
-可选参数：
-
-```bash
-rec --hold-seconds 1.2
-rec --output-root data/pose-recordings
-rec --task configs/tasks/block_into_box.yaml
-```
-
-## 1. 每次开始先做
-
-```bash
-# 进入检出的仓库根目录后
-uv sync --locked
-```
-
-常用环境检查：
-
-```bash
-uv run python --version       # Python 3.11+
-uv run pytest                 # 完整测试
-uv run ruff check .           # 代码检查
-git diff --check              # 空白字符检查
-```
-
-先查看相应入口的 `--help`，使用不带执行标记的计划命令。快捷脚本中含有直接运动的入口，见[快捷命令表](../README.md)。
+用 `--strategy` 选策略，`--task` 选任务，`--hardware-config` 选本地设备文件。本页使用原站点文件名举例。更换工位时将示例中的硬件配置换成本地文件。
 
 ## 2. 完整命令总表
 
@@ -153,25 +38,37 @@ git diff --check              # 空白字符检查
 | 仿真遥操作计划 | `uv run slai-teleop-sim` |
 | 启动仿真遥操作 | `uv run slai-teleop-sim --run` |
 | 真机采集计划 | `uv run slai-collect-real --episodes 1` |
-| 真机采集执行 | 见第 3 节，需确认短语 |
+| 真机采集执行 | 见第 4 节，使用 LeRobot v3 采集环境 |
 | 仿真采集计划 | `uv run slai-collect-sim --episodes 1` |
 | 启动仿真采集 | `uv run slai-collect-sim --episodes 1 --run` |
 | 采集监控台 | `uv run slai-collection-ui --host 127.0.0.1 --port 8080` |
 | 通用训练计划 | `uv run slai-train --config configs/training.yaml` |
 | PI0.5 一键流水线 | `uv run slai-pi05 all --run-id RUN_NAME --execute --smoke` |
 | PI0.5 推理计划 | `uv run slai-mi-infer --config configs/inference.yaml` |
-| PI0.5 推理执行 | `uv run slai-mi-infer --config configs/inference.yaml --execute` |
-| 真机策略部署计划 | `uv run slai-deploy-real --config outputs/pi05/RUN_NAME/inference.yaml` |
+| PI0.5 推理执行 | `uv run slai-mi-infer --config outputs/pi05/RUN_NAME/inference.yaml --execute` |
+| 真机策略部署计划 | `uv run slai-deploy-real --config outputs/pi05/RUN_NAME/inference.yaml --task configs/tasks/block_into_box.yaml --max-steps 1` |
 | 数据集检查 | 在采集环境运行 `slai-evaluate dataset data/lerobot/DATASET` |
 | Pose Hub 计划 | `uv run --extra pose-hub slai-pose-hub` |
 
-`slai-infer` 是 `slai-mi-infer` 的兼容旧名称；新命令优先使用 `slai-mi-infer`。
+`slai-infer` 是 `slai-mi-infer` 的兼容旧名称，新命令优先使用 `slai-mi-infer`。
+
+`RUN_NAME` 和 `DATASET` 分别代表已创建的训练运行名和已封存的数据集目录。`configs/inference.yaml` 只用来预览通用接口。执行训练后生成的 `inference.yaml` 才会调用对应模型。
 
 ## 3. 遥操作
 
-### 真机 UR5 + WujiHand
+### 独立检查手部相机
 
-先查看将启用的设备和任务：
+```bash
+wuji-check
+```
+
+该命令只使用 `wujihand.retarget_camera_device` 指定的 HBVCAM 4K USB 相机，序列号以现场配置为准，不占用三台 RealSense 采集相机。未连接或被占用时命令会直接报错退出，不会自动换相机。
+
+把右手放入画面，窗口会绘制编号 `0-20` 的 21 个红色关键点和绿色骨架。终端出现 `LANDMARKS=21 RETARGET_DOF=20 PASS` 表示关键点与 20 维 Wuji retarget 输出均有效，按 `q` 退出。
+
+### 真机 UR5e + WujiHand
+
+先核对计划中的设备与任务。
 
 ```bash
 uv run slai-teleop-real \
@@ -179,7 +76,7 @@ uv run slai-teleop-real \
   --task configs/tasks/block_into_box.yaml
 ```
 
-确认现场零位、硬件地址和 adapter 后才允许运动：
+核对现场零位、硬件地址和站点适配器后，执行下面的命令启动真机遥操作。
 
 ```bash
 uv run slai-teleop-real \
@@ -189,12 +86,46 @@ uv run slai-teleop-real \
   --confirm I_UNDERSTAND_REAL_ROBOT_MOTION
 ```
 
-外部站点 adapter 可显式指定：
+已有自定义站点适配器时，将下例的 `my_adapter.module:factory` 换成实际模块和工厂函数。这条命令会执行真机遥操作。
 
 ```bash
 uv run slai-teleop-real --execute-real \
   --adapter-plugin my_adapter.module:factory \
   --confirm I_UNDERSTAND_REAL_ROBOT_MOTION
+```
+
+### `rec` 命名姿态记录器
+
+先用 `uv run slai-record-pose` 预览。现场确认后，在已加载快捷脚本的终端运行 `rec`。**这会开启真机遥操作和 Wuji 手部重定向。**
+
+在终端输入分组名称并回车，即可开始保存姿态。
+
+- 输入 `箱内` 后，新姿态会存入 `箱内` 分组。
+- 输入 `箱外` 可以新建分组或切到已有的 `箱外` 分组。
+- 长按 **Menu** 0.8 秒可保存当前关节位置，记录按 `pose_001`、`pose_002` 依次编号。
+- 长按 **Fit** 0.8 秒可保存并退出。
+- 按 `Ctrl-C` 也会保存已有记录并退出。
+
+第一个输入的分组名同时是 YAML 文件名，例如输入 `箱内` 会保存为 `data/pose-recordings/箱内.yaml`。之后输入的新名字仍作为该文件里的新分组。同名文件已存在时会加载并继续追加，不覆盖旧姿态。
+
+每次捕获和新建分组都会立即写盘。`rec` 会开启 SpaceMouse UR5 遥操作和 Wuji 相机 retargeting，并通过原有 supervisor、watchdog、速度/关节/温度限制控制真机。终端只有在 retarget 相机实际初始化完成后才显示“Wuji retargeting 已启动”。
+
+使用 `rec --hold-seconds 1.2` 可以调整长按时间。`rec --output-root data/pose-recordings` 指定保存位置，`rec --task configs/tasks/block_into_box.yaml` 选择任务。这三种写法都会启动真机。挑选并复核姿态后，在任务文件中引用相应的手势预设。
+
+### 真机 UR5e + 双轴腕部
+
+先预览主从腕部跟随。计划中可能列出已启用的相机。本站点的腕部遥操作只用机械臂、主从腕部和手柄，三路录像在正式采集时启动。供应商目录 `third_party/02_Python_Client_CLI` 只读使用，临时记录写入 `data/wrist-teleop/`。
+
+```bash
+uv run slai-teleop-real --strategy ur5e_wrist_8dof_teleop
+uv run slai-park-wrist
+```
+
+第一条展示遥操作计划。第二条与 `wrist-park` 一样展示停放计划。现场验收后，使用下面的命令启动真机遥操作。
+
+```bash
+uv run slai-teleop-real --strategy ur5e_wrist_8dof_teleop \
+  --execute-real --confirm I_UNDERSTAND_REAL_ROBOT_MOTION
 ```
 
 ### Isaac 仿真
@@ -205,46 +136,55 @@ uv run slai-teleop-sim --task configs/tasks/block_into_box.yaml --run
 uv run slai-teleop-sim --run --headless
 ```
 
-`--run` 才会启动仿真；仿真环境需要已安装 Isaac Lab 的 `robot_teaching_isaaclab` 环境。
+`--run` 才会启动仿真。仿真环境需要已安装 Isaac Lab 的 `robot_teaching_isaaclab` 环境。
 
 ## 4. 数据采集
 
-### 真机采集
+### UR5e + WujiHand
 
-只看计划（安全）：
+`slai-collect-real` 默认使用 [task1](../configs/tasks/task1.yaml)。录制方块入盒时显式选择与遥操作相同的任务。若要录制从盒中取物，使用 [remove_objects_from_box_20mm](../configs/tasks/remove_objects_from_box_20mm.yaml)，并为后续训练与部署保留同一任务。
+
+先预览计划，确认 `task`、`strategy` 和段数。
 
 ```bash
-uv run slai-collect-real \
-  --task configs/tasks/remove_objects_from_box_20mm.yaml \
-  --episodes 1
+uv run slai-collect-real --task configs/tasks/block_into_box.yaml --episodes 1
 ```
 
-正式采集（会让 UR5/WujiHand 运动，启动时会自动归零）：
+**以下命令会让真机归零并启动采集。** 在已准备好驱动、LeRobot v3 和相机依赖的工位采集一段。这里将监控台限制在本机。
 
 ```bash
-uv run slai-collect-real \
-  --task configs/tasks/remove_objects_from_box_20mm.yaml \
+.venv-lerobot-v3/bin/python -m slai_mi.apps.collect_real \
+  --task configs/tasks/block_into_box.yaml \
   --dataset-config configs/dataset.yaml \
-  --episodes 1 \
-  --execute-real \
-  --confirm I_UNDERSTAND_REAL_ROBOT_MOTION
+  --dashboard-host 127.0.0.1 --episodes 1 \
+  --execute-real --confirm I_UNDERSTAND_REAL_ROBOT_MOTION
 ```
 
-连续采集直到 Ctrl-C：
+需要连续采集时把 `--episodes 1` 替换为 `--continuous`。也可用 `sc --episodes 3` 查看默认任务的计划，`scx --episodes 3` 执行三段，`scx` 持续采集。兼容命令 `scc` 和 `sm collect` 固定使用连续模式。
 
-```bash
-uv run slai-collect-real --continuous --execute-real \
-  --confirm I_UNDERSTAND_REAL_ROBOT_MOTION
-```
+| 操作 | 录制时会发生什么 |
+| --- | --- |
+| Menu | 开始当前段。每次保存或丢弃后都要再次按下才开始下一段 |
+| Fit | 保持录制直到归零完成，到达任务零位后才保存 |
+| Esc | 丢弃当前段，归零，等待下一次 Menu |
+| Button 4 | 请求归零 |
+| LOCK 或 Ctrl-C | 结束连续采集并封存已提交的段。归零中止、失败或没有有效帧时，当前段不会保存 |
 
-监控台默认是 `http://127.0.0.1:8765`。排查浏览器时才使用：
+按[标准控制配置](../configs/controls/spacemouse_standard.yaml)使用按键 1 和 2 微调机械臂末端关节，按键 3 操作手势。使用[扩展控制配置](../configs/controls/spacemouse_extended.yaml)的任务另有辅助抓取和张开手势。
 
-```bash
-uv run slai-collect-real --no-open-dashboard
-uv run slai-collect-real --no-dashboard
-```
+### UR5e + 双轴腕部
 
-按键语义：Menu 开始；Fit 开始归零且继续录制，确认到位后才停止并保存；Esc 丢弃并归零，随后等待 Menu；Button4 归零。任何丢弃都不会主动开始下一段。零位和 SpaceMouse Shift 旋转未完成现场复验前，不要正式采集。
+`scw` 预览方块入盒计划。**`scwx --episodes 1` 会启动真机、归零并录制一段，`scwx` 持续采集。** 启动和段落收尾的归零包括机械臂与双轴腕部。主腕在启动时以当前位置建立零点，无需另按 ESP32 的 START。
+
+若独立监控服务 `slai-collection-ui.service` 正在运行，`scwx` 会暂停它，采集退出时恢复。三台 RealSense 和监控端口需由当前采集进程独占。
+
+在已启用 `--spacemouse-collection-launch` 的 4090 待机服务上，还可用实体手柄启动腕部连续采集。保持中央帽不动，在 5 秒内同时按下 Menu 和 Fit 并完全松开，共做 3 次。服务释放相机、手柄和 8765 端口后启动采集。重复手势会结束采集，丢弃未保存的当前段，恢复待机网页。
+
+### 回看与交付
+
+WujiHand 的目录名为 `任务名-时间戳`，腕部为 `任务名-wrist8d-时间戳`。在 `data/lerobot/` 中找到该次目录，先核对历史和视频，再按[评测指南](evaluation.md)验收。WujiHand 的状态和动作各有 28 列，末尾两个腕部零值仅供兼容。双轴腕部各有 8 列，末尾 FE/RU 为实测角与目标角，单位为弧度。
+
+采集内置监控台默认监听 `0.0.0.0:8765`，本机可打开 [127.0.0.1:8765](http://127.0.0.1:8765/)。`--no-open-dashboard` 只关闭自动打开浏览器，`--no-dashboard` 关闭监控台。
 
 ### 仿真采集
 
@@ -256,7 +196,7 @@ uv run slai-collect-sim --episodes 10 --run --headless
 
 ## 5. 通用训练入口
 
-`slai-train` 是与具体训练框架解耦的入口。当前 `configs/training.yaml` 的 backend 为 `null`，因此默认只用于检查计划；配置生产 backend 后才执行。
+`slai-train` 是与具体训练框架解耦的入口。当前 `configs/training.yaml` 的 backend 为 `null`，因此默认只用于检查计划。配置生产 backend 后才执行。
 
 ```bash
 uv run slai-train --config configs/training.yaml
@@ -266,44 +206,62 @@ uv run slai-train --config configs/training.yaml --dataset data/lerobot/DATASET 
 
 ## 6. PI0.5 数据转换、训练和推理
 
-逐步执行时，先 dry-run：
+在[训练机](pi05.md)上准备权重与外部环境。逐步运行时先检查四个阶段的计划。
 
 ```bash
 uv run slai-pi05 convert
 uv run slai-pi05 norm
-uv run slai-pi05 config --execute --smoke
-uv run slai-pi05 train --execute --smoke
+uv run slai-pi05 config --smoke
+uv run slai-pi05 train --smoke
 ```
 
-常用参数：`--config configs/pi05.yaml`、`--source DATA_ROOT`、`--steps N`、`--batch-size N`。
+单独执行某个阶段时加 `--execute`。例如 `uv run slai-pi05 config --execute --smoke` 写入训练配置，`uv run slai-pi05 train --execute --smoke` 执行一步训练。执行子命令时可按需传入 `--config`、`--source`、`--steps` 和 `--batch-size`。使用 `all` 时在配置文件中设置训练步数和批量大小。
 
-新数据的一键流程（convert → norm → config → train）：
+### 新数据的完整流程
+
+以方块入盒为例，选择已验收的 WujiHand 数据，并将下面的目录替换为实际路径。两条命令分别执行一步训练和离线推理。
 
 ```bash
-uv run slai-pi05 all --run-id RUN_NAME --execute --smoke
+DATASET=data/lerobot/block_into_box-YYYYMMDDTHHMMSS
+uv run slai-pi05 all --config configs/pi05.yaml \
+  --source "$DATASET" --run-id block_smoke --execute --smoke
+uv run slai-mi-infer --config outputs/pi05/block_smoke/inference.yaml --execute
 ```
 
-正式训练去掉 `--smoke`：
+确认检查点能重新加载后，在相同目录和终端用新的运行名进行正式训练。
 
 ```bash
-uv run slai-pi05 all --run-id RUN_NAME --execute
+uv run slai-pi05 all --config configs/pi05.yaml \
+  --source "$DATASET" --run-id block_train --execute
 ```
 
-H100/JAX 配置：
+换成腕部 8 维数据时，改用腕部训练配置。该配置本身只训练一步。
+
+```bash
+uv run slai-pi05 all --config configs/pi05_wrist_8dof.yaml \
+  --source data/lerobot/block_into_box-wrist8d-YYYYMMDDTHHMMSS \
+  --run-id wrist8d_acceptance --execute --smoke
+```
+
+### H100 与 JAX
+
+下列命令分别启动对应训练任务。请先按[训练指南](pi05.md)准备数据视图、基础权重和计算环境。
 
 ```bash
 uv run slai-pi05 train --config configs/pi05_h100_jax.yaml --execute
 ```
 
-H100 调度节点上的前台启动脚本使用该平台固定路径，并支持环境变量覆盖：
+在 H100 调度节点上，按训练框架选择一条前台启动命令。第一条运行 PyTorch，第二条运行 JAX。两份脚本都使用平台路径，支持环境变量覆盖。
 
 ```bash
 NUM_GPUS=4 STEPS=30000 BATCH_SIZE=4 bash deploy/h100_train.sh
+```
+
+```bash
 NUM_GPUS=4 STEPS=30000 BATCH_SIZE=16 bash deploy/h100_train_jax.sh
 ```
 
-将 wrist 8DoF 数据同步到在线 H100、检出干净代码 worktree，并在后台依次执行转换、
-norm stats 和 JAX PI0.5 训练：
+下列脚本会将双轴腕部数据同步到远端 H100，检出独立的 Git 工作树，并在后台依次转换数据、计算归一化统计和训练 JAX PI0.5。
 
 ```bash
 bash deploy/h100_wrist8d_pipeline.sh
@@ -312,87 +270,104 @@ bash deploy/h100_wrist8d_pipeline.sh
 可通过 `H100_HOST`、`REMOTE_PROJECT`、`NUM_GPUS`、`STEPS` 和 `BATCH_SIZE` 覆盖默认值。
 运行前请核对目标机器、远端目录与未提交的本地改动。
 
-推理：
+### 离线推理
+
+第 10 轮配置保留了当时的路径。预览可以直接运行，`--execute` 需要与旧配置匹配的训练数据和权重。当前实验请优先使用自己训练生成的配置。
 
 ```bash
 uv run slai-mi-infer --config configs/inference_pi05_round10.yaml
-uv run slai-mi-infer --config configs/inference_pi05_round10.yaml --execute
-uv run slai-mi-infer --config outputs/pi05/RUN_NAME/inference.yaml --checkpoint PATH --execute
+uv run slai-mi-infer --config outputs/pi05/block_train/inference.yaml --execute
 ```
 
-`--execute` 会调用配置中的模型环境；PI0.5 通常使用 `.venv-lerobot-v3/bin/python`，不要随意替换 Python 环境。
+用 `--checkpoint PATH` 覆盖检查点可以比较同一次训练的不同进度。模型解释器由 `model_python` 指定，LeRobot 路径通常使用 `.venv-lerobot-v3/bin/python`。
 
 ## 7. 真机策略部署
 
-只生成/检查部署计划：
+以下示例使用 WujiHand 和方块入盒任务。先看计划，逐项核对检查点、任务文件和步数上限。
 
 ```bash
-uv run slai-deploy-real --config outputs/pi05/RUN_NAME/inference.yaml
+uv run slai-deploy-real --config outputs/pi05/block_train/inference.yaml \
+  --task configs/tasks/block_into_box.yaml --max-steps 1
 ```
 
-现场验收通过后才允许执行：
+> [!WARNING]
+> `slai-deploy-real` 的默认任务是从盒中取物。若训练的是方块入盒，保留上面的 `--task`。生成的推理配置中 `max_steps: 0` 表示持续运行。现场首次验收应显式限定步数。即使只执行一步，机械臂或手指也可能运动。
+
+现场核对任务零位、工件、相机和停止机制后，由操作人员监督执行。下面的命令会驱动真机。
 
 ```bash
 uv run slai-deploy-real \
-  --config outputs/pi05/RUN_NAME/inference.yaml \
+  --config outputs/pi05/block_train/inference.yaml \
   --hardware-config configs/hardware.yaml \
-  --task configs/tasks/remove_objects_from_box_20mm.yaml \
-  --max-steps 100 \
-  --execute-real \
-  --confirm I_UNDERSTAND_REAL_ROBOT_MOTION
+  --task configs/tasks/block_into_box.yaml \
+  --max-steps 1 \
+  --execute-real --confirm I_UNDERSTAND_REAL_ROBOT_MOTION
 ```
 
-部署入口要求已 commissioning 的任务零位，并且所有动作经过速度限制和 supervisor。未完成现场验收时不要执行真机策略。
+部署入口检查任务起始姿态、图像时效与相机同步，动作经过限速和硬件监督。双轴腕部使用[独立的 JAX 部署入口](pi05.md)，按对应检查点、腕部任务与现场配置验收。
 
 ## 8. 评估与数据检查
 
-仅有一份 `meta/info.json` 时，可以直接[离线核对](recording-check.md)。以下命令需要相应的完整输入数据。
+先用[完整数据集和评测输入](evaluation.md)检查录制结果、动作预测、真实与仿真画面差异、相机标定。只有元数据时可以[先核对字段](recording-check.md)。
 
 ```bash
+.venv-lerobot-v3/bin/python -m slai_mi.apps.evaluate dataset data/lerobot/my_dataset
 uv run slai-evaluate actions predictions.npz --output reports/actions.json
 uv run slai-evaluate domain-gap real.npz sim.npz --output reports/domain.json
 uv run slai-evaluate camera landmarks.json --output reports/camera.json
-# 在装有 PyAV 和相应数据依赖的采集环境执行
-slai-evaluate dataset data/lerobot/my_dataset
 ```
 
 ## 9. 监控台与 iPhone Pose Hub
 
-只读采集监控台：
+默认模式可浏览本地采集历史。下面的命令会启动服务，在浏览器打开 [127.0.0.1:8080](http://127.0.0.1:8080/)。
 
 ```bash
 uv run slai-collection-ui --host 127.0.0.1 --port 8080
-uv run slai-collection-ui --live --host 127.0.0.1 --port 8080
 ```
 
-Pose Hub 服务（默认 dry-run，`--run` 才监听端口）：
+现场需要接入相机和 SpaceMouse 时，单独使用 `uv run slai-collection-ui --live --host 127.0.0.1 --port 8080`。运行前确认设备可用。手柄启动真机采集还需额外的 `--spacemouse-collection-launch` 选项。
+
+[iPhone Pose Hub](iphone_pose.md) 默认只显示计划，`--run` 才监听端口。第二条命令对所有网络接口提供服务，请在受控网络内使用。
 
 ```bash
 uv run --extra pose-hub slai-pose-hub --host 127.0.0.1 --port 8706
 uv run --extra pose-hub slai-pose-hub --host 0.0.0.0 --port 8706 --run
 ```
 
-4090 本地桥接：
+4090 本地桥接使用工位上的会话 ID 和令牌。
 
 ```bash
-export POSE_HUB_BRIDGE_TOKEN='机器本地 token'
+# 从本机环境读取 POSE_HUB_BRIDGE_TOKEN
 uv run --extra pose-hub slai-pose-hub-bridge --session SESSION_ID
 uv run --extra pose-hub slai-pose-hub-bridge --session SESSION_ID --run
 ```
 
-桥接端口约定：`5005` 姿态输出，`5006` 实测关节状态输入。
+桥接使用 `5005` 输出姿态，使用 `5006` 接收实测关节状态。
 
 ## 10. 配置文件速查
 
-- `configs/hardware.yaml`：UR5、WujiHand、SpaceMouse、相机和 adapter。
-- `configs/tasks/*.yaml`：任务 ID、起始姿态和任务参数。
-- `configs/poses/*.yaml`：home/open/grasp 等命名姿态。
-- `configs/dataset.yaml`：LeRobot v3 数据根目录和字段契约。
-- `configs/input_schema.yaml`：相机角色、DoF 顺序、mask、FPS、horizon、PI0.5 padding。
-- `configs/pi05.yaml`：PI0.5 转换、norm、训练输出路径。
-- `configs/inference*.yaml`：checkpoint、backend 和部署参数。
+| 文件 | 用途 |
+| --- | --- |
+| [硬件](../configs/hardware.yaml) | UR5e、WujiHand、腕部、SpaceMouse、相机和站点适配器 |
+| [任务](../configs/tasks/) | 任务 ID、指令、控制方案和起始姿态 |
+| [任务姿态](../configs/poses/tasks/) | 归零、张开、抓取和辅助手势 |
+| [采集数据](../configs/dataset.yaml) | LeRobot v3 数据根目录和关节组 |
+| [WujiHand](../configs/input_schema.yaml) 与[腕部](../configs/input_schemas/ur5e_wrist_8dof.yaml) | 相机角色、关节顺序、采样率、动作序列长度和模型填充 |
+| [PI0.5](../configs/pi05.yaml) | 转换、统计和训练的参数与目录 |
+| [推理示例](../configs/inference_pi05_round10.yaml) | 检查点、后端、数据视图和模型输入 |
 
 ## 11. 常用排错
+
+先核对 Python 版本和项目环境。快捷命令 `sv` 支持指定测试路径，`sl` 运行代码检查。
+
+```bash
+uv run python --version
+uv run pytest
+uv run ruff check .
+git diff --check
+```
+
+查阅各命令帮助，或在 Linux 工位检查端口与正在运行的服务。
 
 ```bash
 uv run slai-teleop-real --help

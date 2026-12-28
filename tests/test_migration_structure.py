@@ -33,11 +33,21 @@ def test_migration_keeps_capability_boundaries() -> None:
         "src/slai_mi/training/runtime.py",
         "src/slai_mi/ui/collection_frontend.py",
         "src/slai_mi/ui/pose_hub/server.py",
-        "third_party/wuji-retargeting/LICENSE",
+        "src/slai_mi/devices/wujihand/retarget_worker.py",
+        "src/slai_mi/apps/check_wuji_retarget.py",
     )
 
     missing = [path for path in required if not (PROJECT_ROOT / path).is_file()]
     assert not missing, f"missing migration capability boundaries: {missing}"
+
+
+def test_local_retargeting_install_keeps_upstream_license() -> None:
+    # The station provisions third_party separately. Public clones ship the adapters.
+    vendor = PROJECT_ROOT / "third_party/wuji-retargeting"
+    if vendor.exists():
+        assert (vendor / "LICENSE").is_file()
+    else:
+        assert "third_party/" in (PROJECT_ROOT / ".gitignore").read_text().splitlines()
 
 
 def test_generated_artifacts_are_not_source_directories() -> None:

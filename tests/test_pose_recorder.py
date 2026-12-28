@@ -189,12 +189,12 @@ def test_record_runtime_teleoperates_and_groups_terminal_input(tmp_path, monkeyp
         "ur5": {
             "enabled": True,
             "host": "fake",
-            "driver_python": "/bin/true",
+            "driver_python": record_pose.sys.executable,
         },
         "wujihand": {
             "enabled": True,
-            "driver_python": "/bin/true",
-            "retarget_python": "/bin/true",
+            "driver_python": record_pose.sys.executable,
+            "retarget_python": record_pose.sys.executable,
         },
         "spacemouse": {"enabled": True},
     }

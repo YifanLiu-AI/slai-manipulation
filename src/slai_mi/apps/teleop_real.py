@@ -7,9 +7,7 @@ from collections.abc import Sequence
 
 from slai_mi.runtime import (
     RealTeleopWorkflow,
-    StrategyProfileError,
     TeleopDependencies,
-    load_strategy_profile,
 )
 from slai_mi.runtime.adapters import (
     AdapterPluginError,
@@ -22,8 +20,8 @@ from ._common import (
     load_yaml,
     print_plan,
     project_path,
-    require_real_robot_confirmation,
 )
+from ._station import prepare_station
 
 _dependencies_factory = None
 DEFAULT_STRATEGY = "ur5e_wujihand_retargeting"
@@ -48,15 +46,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     hardware = load_yaml(args.hardware_config)
     task = load_yaml(args.task)
-    require_real_robot_confirmation(args.execute_real, args.confirm)
-    try:
-        strategy = load_strategy_profile(args.strategy)
-        strategy.validate_for(
-            "teleop_real", hardware=hardware, task=task, execute=args.execute_real
-        )
-        hardware = strategy.configure_hardware(hardware)
-    except StrategyProfileError as exc:
-        raise SystemExit(f"Real teleoperation strategy failed: {exc}") from exc
+    strategy, hardware = prepare_station(
+        args, "teleop_real", hardware, task, error_label="Real teleoperation"
+    )
     plan = {
         "app": "teleop_real",
         "mode": "execute" if args.execute_real else "dry-run",
