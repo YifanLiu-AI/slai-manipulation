@@ -130,26 +130,44 @@ def main(argv: list[str] | None = None) -> int:
         while not stop.is_set() and (steps == 0 or completed < steps):
             started = time.monotonic()
             frames = cameras.read(timeout_s=1.0)
-            batch = _observation(
-                schema,
-                frames,
-                session.read_ur5_state(),
-                session.read_wuji_positions(),
-                prompt,
-                policy.torch,
-            )
+            # The signal handler sets an event without interrupting blocking calls.
+            # Break to the zero-velocity write and lease cleanup on cancellation.
+            if stop.is_set():
+                break
+            ur5 = session.read_ur5_state()
+            if stop.is_set():
+                break
+            hand = session.read_wuji_positions()
+            if stop.is_set():
+                break
+            batch = _observation(schema, frames, ur5, hand, prompt, policy.torch)
+            if stop.is_set():
+                break
             if session.supervisor.armed:
                 session.write_ur5_twist(
                     np.zeros(6), acceleration=session.ur5_acceleration, duration_s=period
                 )
+                if stop.is_set():
+                    break
             inferred = time.monotonic()
-            action = policy.infer(batch)[0, :physical_dim]
+            prediction = policy.infer(batch)
+            if stop.is_set():
+                break
+            action = prediction[0, :physical_dim]
+            if stop.is_set():
+                break
             if time.monotonic() - inferred > timeout:
                 raise RuntimeError("PI0.5 inference exceeded the fail-closed timeout")
             if not session.supervisor.armed:
                 session.prepare_ur5_control()
+                if stop.is_set():
+                    break
                 session.arm()
-            bridge.apply(action)
+            if stop.is_set():
+                break
+            bridge.apply(action, stop_event=stop)
+            if stop.is_set():
+                break
             completed += 1
             stop.wait(max(0.0, period - (time.monotonic() - started)))
         if session.supervisor.armed:

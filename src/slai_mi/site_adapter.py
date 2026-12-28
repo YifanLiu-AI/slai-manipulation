@@ -510,7 +510,10 @@ class RealPolicyBridge:
         self.schema = load_input_schema(input_schema)
         self.start_pose: np.ndarray | None = None
 
-    def apply(self, action: Any) -> None:
+    def apply(self, action: Any, *, stop_event: threading.Event | None = None) -> None:
+        """Skip unsent commands after a stop. The lease owner handles zero and release."""
+        if stop_event is not None and stop_event.is_set():
+            return
         components = split_capture_vector(self.schema, "action", action)
         try:
             twist = np.asarray(components["ur5"]["target_tcp_speed"], dtype=float).copy()
@@ -527,6 +530,8 @@ class RealPolicyBridge:
             if magnitude > limit:
                 values *= limit / magnitude
         state = self.session.read_ur5_state()
+        if stop_event is not None and stop_event.is_set():
+            return
         current_pose = np.asarray(state["tcp_pose"], dtype=float)
         if self.start_pose is None:
             self.start_pose = current_pose.copy()
@@ -538,11 +543,15 @@ class RealPolicyBridge:
             self.session.max_rotation_rad,
             0.25,
         )
+        if stop_event is not None and stop_event.is_set():
+            return
         self.session.write_ur5_twist(
             twist,
             acceleration=getattr(self.session, "ur5_acceleration", 0.5),
             duration_s=getattr(self.session, "control_period_s", CONTROL_PERIOD_S),
         )
+        if stop_event is not None and stop_event.is_set():
+            return
         self.session.write_wuji_positions(hand)
         self.session.check()
 

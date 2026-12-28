@@ -397,6 +397,8 @@ def _execute(args: argparse.Namespace, config: dict[str, Any], result: dict[str,
                 if stop.is_set():
                     break
                 state = ur5.read_state()
+                if stop.is_set():
+                    break
                 current_pose = np.asarray(state["tcp_pose"], dtype=np.float64)
                 twist = _scale_to_workspace(
                     action[:6],
@@ -406,15 +408,24 @@ def _execute(args: argparse.Namespace, config: dict[str, Any], result: dict[str,
                     math.radians(float(motion["max_rotation_deg"])),
                     0.25,
                 )
+                if stop.is_set():
+                    break
+
+                def send_twist(command=twist):
+                    if not stop.is_set():
+                        ur5.write_twist(
+                            command,
+                            acceleration=float(motion["acceleration"]),
+                            duration_s=period_s,
+                        )
+
                 supervisor.call_with_peer_heartbeats(
-                    "ur5",
-                    lambda command=twist: ur5.write_twist(
-                        command,
-                        acceleration=float(motion["acceleration"]),
-                        duration_s=period_s,
-                    ),
-                    check_after=False,
+                    "ur5", send_twist, check_after=False
                 )
+                # The arm write can block while a stop is requested. Never
+                # forward the rest of that command to the wrist afterward.
+                if stop.is_set():
+                    break
                 final_wrist = wrist.write(action[6:8], period_s)
                 completed += 1
                 stop.wait(max(0.0, started + (index + 1) * period_s - time.monotonic()))

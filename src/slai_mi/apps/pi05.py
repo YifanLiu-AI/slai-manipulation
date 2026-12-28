@@ -78,7 +78,7 @@ def _latest_source(schema_path: str | Path | None = None) -> Path:
 
 def _all_config(config: dict, source: Path, run_id: str | None) -> tuple[dict, Path]:
     identifier = run_id or source.name
-    if not identifier or any(
+    if identifier in {"", ".", ".."} or any(
         character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-"
         for character in identifier
     ):
@@ -109,7 +109,7 @@ def _all_config(config: dict, source: Path, run_id: str | None) -> tuple[dict, P
     return config, project_path(output / "pipeline.yaml")
 
 
-def _run_training_stages(generated: Path, *, smoke: bool) -> None:
+def _run_training_stages(generated: Path, *, smoke: bool, max_frames: int | None = None) -> None:
     """Run each stage against the same capture; stop at the first failure."""
     for command in ("convert", "norm", "config", "train"):
         child = [
@@ -121,6 +121,8 @@ def _run_training_stages(generated: Path, *, smoke: bool) -> None:
             str(generated),
             "--execute",
         ]
+        if command == "norm" and max_frames is not None:
+            child.extend(["--max-frames", str(max_frames)])
         if smoke and command in {"config", "train"}:
             child.append("--smoke")
         subprocess.run(child, check=True)
@@ -159,6 +161,38 @@ def _inference_config(loaded: dict, *, smoke: bool) -> dict:
     }
 
 
+def _positive_count(value: str) -> int:
+    count = int(value)
+    if count < 1:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return count
+
+
+def _apply_overrides(config: dict, args: argparse.Namespace) -> None:
+    """Use the same paths and training settings for individual stages and all."""
+    for key in ("steps", "batch_size", "experiment"):
+        value = getattr(args, key)
+        if value is not None:
+            config["training"][key] = value
+    for key, path in (
+        ("source", args.source),
+        ("converted", args.target),
+        ("native_v21", args.native_v21),
+        ("native_v30", args.native_v30),
+    ):
+        if path is not None:
+            config["dataset"][key] = str(path.expanduser().resolve())
+
+
+def _budget(settings: dict, args: argparse.Namespace) -> dict:
+    one_step = args.smoke and args.command in {"all", "config", "train"}
+    return {
+        "steps": 1 if one_step else int(settings["steps"]),
+        "batch_size": 1 if one_step else int(settings["batch_size"]),
+        "max_frames": args.max_frames if args.command in {"all", "norm"} else None,
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("convert", "config", "norm", "train", "all"))
@@ -169,12 +203,55 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--native-v30", type=Path, help="Output native PI0.5 v3 root")
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--smoke", action="store_true")
-    parser.add_argument("--max-frames", type=int)
+    parser.add_argument(
+        "--max-frames", type=_positive_count, help="Limit normalization input for norm or all"
+    )
     parser.add_argument("--run-id")
-    parser.add_argument("--steps", type=int)
-    parser.add_argument("--batch-size", type=int)
+    parser.add_argument("--steps", type=_positive_count)
+    parser.add_argument("--batch-size", type=_positive_count)
     parser.add_argument("--experiment")
     return parser
+
+
+def _command_all(loaded: dict, args: argparse.Namespace) -> int:
+    """Prepare a single run, keeping the preview and executed plan in sync."""
+    source = (
+        args.source.expanduser().resolve()
+        if args.source
+        else _latest_source(loaded["dataset"]["input_schema"])
+    )
+    loaded, generated = _all_config(loaded, source, args.run_id)
+    _apply_overrides(loaded, args)
+    print(
+        json.dumps(
+            {
+                "app": "pi05",
+                "command": "all",
+                "source": str(source),
+                "config": str(generated),
+                "experiment": loaded["training"]["experiment"],
+                "converted": loaded["dataset"]["converted"],
+                "native_v21": loaded["dataset"]["native_v21"],
+                "native_v30": loaded["dataset"]["native_v30"],
+                **_budget(loaded["training"], args),
+                "smoke": args.smoke,
+                "mode": "execute" if args.execute else "dry-run",
+            },
+            indent=2,
+        )
+    )
+    if not args.execute:
+        return 0
+    if generated.exists():
+        raise FileExistsError(f"PI0.5 run already exists: {generated.parent.name}")
+    generated.parent.mkdir(parents=True, exist_ok=True)
+    generated.write_text(yaml.safe_dump(loaded, sort_keys=False), encoding="utf-8")
+    _run_training_stages(generated, smoke=args.smoke, max_frames=args.max_frames)
+    inference = _inference_config(loaded, smoke=args.smoke)
+    inference_path = generated.with_name("inference.yaml")
+    inference_path.write_text(yaml.safe_dump(inference, sort_keys=False), encoding="utf-8")
+    print(inference_path)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -182,52 +259,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         loaded = load_yaml(args.config)
         if args.command == "all":
-            source = (
-                args.source.expanduser().resolve()
-                if args.source
-                else _latest_source(loaded["dataset"]["input_schema"])
-            )
-            loaded, generated = _all_config(loaded, source, args.run_id)
-            print(
-                json.dumps(
-                    {
-                        "app": "pi05",
-                        "command": "all",
-                        "source": str(source),
-                        "config": str(generated),
-                        "smoke": args.smoke,
-                        "mode": "execute" if args.execute else "dry-run",
-                    },
-                    indent=2,
-                )
-            )
-            if not args.execute:
-                return 0
-            if generated.exists():
-                raise FileExistsError(f"PI0.5 run already exists: {generated.parent.name}")
-            generated.parent.mkdir(parents=True, exist_ok=True)
-            generated.write_text(yaml.safe_dump(loaded, sort_keys=False), encoding="utf-8")
-            _run_training_stages(generated, smoke=args.smoke)
-            inference = _inference_config(loaded, smoke=args.smoke)
-            inference_path = generated.with_name("inference.yaml")
-            inference_path.write_text(yaml.safe_dump(inference, sort_keys=False), encoding="utf-8")
-            print(inference_path)
-            return 0
+            return _command_all(loaded, args)
+        _apply_overrides(loaded, args)
         settings = _settings(loaded)
-        if args.steps is not None:
-            settings["steps"] = args.steps
-        if args.batch_size is not None:
-            settings["batch_size"] = args.batch_size
-        if args.experiment is not None:
-            settings["experiment"] = args.experiment
-        if args.source is not None:
-            settings["source"] = args.source.expanduser().resolve()
-        if args.target is not None:
-            settings["converted"] = args.target.expanduser().resolve()
-        if args.native_v21 is not None:
-            settings["native_v21"] = args.native_v21.expanduser().resolve()
-        if args.native_v30 is not None:
-            settings["native_v30"] = args.native_v30.expanduser().resolve()
         plan = {
             "app": "pi05",
             "command": args.command,
@@ -238,8 +272,7 @@ def main(argv: list[str] | None = None) -> int:
             "native_v30": str(settings["native_v30"]),
             "repo_id": settings["repo_id"],
             "backend": settings["backend"],
-            "steps": settings["steps"],
-            "batch_size": settings["batch_size"],
+            **_budget(settings, args),
             "openpi_root": settings["openpi_root"],
             "v21_python": settings["v21_python"],
             "v3_python": str(settings["v3_python"]) if settings["v3_python"] else None,
@@ -261,7 +294,12 @@ def main(argv: list[str] | None = None) -> int:
             env = _project_environment()
             env["SLAI_PI05_REEXEC"] = "1"
             subprocess.run(
-                [str(settings["v21_python"]), "-m", "slai_mi.apps.pi05", *sys.argv[1:]],
+                [
+                    str(settings["v21_python"]),
+                    "-m",
+                    "slai_mi.apps.pi05",
+                    *(sys.argv[1:] if argv is None else argv),
+                ],
                 check=True,
                 env=env,
             )

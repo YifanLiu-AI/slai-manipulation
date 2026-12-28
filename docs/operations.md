@@ -215,7 +215,7 @@ uv run slai-pi05 config --smoke
 uv run slai-pi05 train --smoke
 ```
 
-单独执行某个阶段时加 `--execute`。例如 `uv run slai-pi05 config --execute --smoke` 写入训练配置，`uv run slai-pi05 train --execute --smoke` 执行一步训练。执行子命令时可按需传入 `--config`、`--source`、`--steps` 和 `--batch-size`。使用 `all` 时在配置文件中设置训练步数和批量大小。
+单独执行某个阶段时加 `--execute`。例如 `uv run slai-pi05 config --execute --smoke` 写入训练配置，`uv run slai-pi05 train --execute --smoke` 执行一步训练。执行子命令时可按需传入 `--config`、`--source`、`--steps` 和 `--batch-size`。`all` 同样接受 `--steps` 和 `--batch-size`，命令行值优先于配置文件。`--smoke` 固定为 1 步、批量 1。`--max-frames` 只限制 `norm` 的统计范围。
 
 ### 新数据的完整流程
 
