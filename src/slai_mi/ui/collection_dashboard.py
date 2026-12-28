@@ -431,7 +431,10 @@ class CollectionDashboard:
         self.server = ThreadingHTTPServer((host, port), build_handler(self.runtime))
         self.server.daemon_threads = True
         address, actual_port = self.server.server_address[:2]
-        browser_host = "192.168.1.102" if address in {"0.0.0.0", "::"} else str(address)
+        # Wildcards are listen addresses. Keep the server binding and open this host locally.
+        browser_host = "127.0.0.1" if address in {"0.0.0.0", "::"} else str(address)
+        if ":" in browser_host and not browser_host.startswith("["):
+            browser_host = f"[{browser_host}]"
         self.url = f"http://{browser_host}:{actual_port}"
         self.open_browser = open_browser
         self._thread: threading.Thread | None = None

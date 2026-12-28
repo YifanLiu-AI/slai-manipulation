@@ -4,9 +4,7 @@
 
 SLaI 是面向 UR5e 的 Real-to-Real 机器人操作流水线。你可以用 SpaceMouse 遥操作机械臂，配合 WujiHand 灵巧手或双轴腕部完成任务。系统同步记录三路视频、机器人状态和控制指令，生成 LeRobot 数据集，供训练、离线推理和真机评测使用。
 
-[![Pipeline checks](https://github.com/YifanLiu-AI/slai-manipulation/actions/workflows/recording-check.yml/badge.svg)](https://github.com/YifanLiu-AI/slai-manipulation/actions/workflows/recording-check.yml)
-[![Python 3.11+](docs/badges/python.svg)](pyproject.toml)
-[![LeRobot v3.0](docs/badges/lerobot.svg)](docs/evaluation.md)
+[`Pipeline checks`](https://github.com/YifanLiu-AI/slai-manipulation/actions/workflows/recording-check.yml)  [`Python 3.11+`](pyproject.toml)  [`LeRobot v3.0`](docs/evaluation.md)
 
 [实验室操作手册](docs/operations.md) · [设备和任务配置](docs/configuration.md) · [PI0.5 训练与推理](docs/pi05.md) · [评测](docs/evaluation.md) · [iPhone Pose Hub](docs/iphone_pose.md)
 

@@ -1,100 +1,133 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light" />
-    <title>SLAI-teleop</title>
-    <link rel="stylesheet" href="/styles.css?v=20260823-7" />
+    <meta name="color-scheme" content="light dark" />
+    <title>SLAI-teleop · 采集监控</title>
+    <link rel="stylesheet" href="/styles.css?v=18" />
+    <script src="/app.js?v=18" defer></script>
   </head>
   <body>
     <main class="workspace">
-      <section class="camera-grid" id="camera-grid" aria-label="Live camera feeds"></section>
+      <header class="dashboard-head">
+        <h1>SLAI-teleop <span>采集监控</span></h1>
+        <div class="system-state">
+          <span class="system-indicator" role="status"><span id="system-label">正在连接</span></span>
+          <span class="temperature-status" data-level="unknown" data-available="false">
+            <span>WujiHand</span><strong>--</strong><span id="temperature-label"></span>
+          </span>
+          <span class="record-indicator" data-state="starting"><span id="record-label">准备中</span></span>
+        </div>
+      </header>
+      <noscript>监控面板需要启用 JavaScript。</noscript>
+      <p id="camera-notice" role="status">正在读取相机状态…</p>
+      <section class="camera-grid" id="camera-grid" aria-label="相机画面" hidden></section>
 
-      <section class="operator-grid">
-        <div class="glass-panel input-panel">
+      <section class="operator-grid" aria-label="输入与记录">
+        <section class="glass-panel input-panel" aria-labelledby="input-title">
           <div class="panel-head">
-            <h2>Input Map</h2>
+            <h2 id="input-title">Input Map</h2>
             <div class="spacemouse-state">
-              <span class="connection-dot" aria-hidden="true"></span>
               <span id="spacemouse-connection-state">SpaceMouse Pro</span>
               <span id="spacemouse-age">--</span>
             </div>
           </div>
-          <div class="spacemouse-wrap">
-            <div id="spacemouse-container" role="img" aria-label="Read-only SpaceMouse Pro physical input map"></div>
-            <span id="spacemouse-puck" aria-hidden="true"></span>
+          <p id="mouse-error" role="status" hidden></p>
+          <div class="subhead"><h3>六轴输入</h3><span id="spacemouse-puck">等待数据</span></div>
+          <div class="axis-strip" role="group" aria-label="SpaceMouse 六轴输入值">
+            <span data-axis="0"><b>X</b><output aria-label="X" aria-live="off">—</output></span>
+            <span data-axis="1"><b>Y</b><output aria-label="Y" aria-live="off">—</output></span>
+            <span data-axis="2"><b>Z</b><output aria-label="Z" aria-live="off">—</output></span>
+            <span data-axis="3"><b>RX</b><output aria-label="RX" aria-live="off">—</output></span>
+            <span data-axis="4"><b>RY</b><output aria-label="RY" aria-live="off">—</output></span>
+            <span data-axis="5"><b>RZ</b><output aria-label="RZ" aria-live="off">—</output></span>
           </div>
-          <div class="axis-strip" aria-label="SpaceMouse six degree-of-freedom values">
-            <span data-axis="0"><b>X</b><output>0.00</output></span>
-            <span data-axis="1"><b>Y</b><output>0.00</output></span>
-            <span data-axis="2"><b>Z</b><output>0.00</output></span>
-            <span data-axis="3"><b>RX</b><output>0.00</output></span>
-            <span data-axis="4"><b>RY</b><output>0.00</output></span>
-            <span data-axis="5"><b>RZ</b><output>0.00</output></span>
-          </div>
-        </div>
+          <div class="subhead"><h3>按键状态</h3><span id="pressed-count">—</span></div>
+          <ul id="spacemouse-container" aria-label="SpaceMouse Pro 实体按键">
+            <li data-button="menu">Menu <span>—</span></li>
+            <li data-button="fit">Fit <span>—</span></li>
+            <li data-button="t">T <span>—</span></li>
+            <li data-button="rear">R <span>—</span></li>
+            <li data-button="front">F <span>—</span></li>
+            <li data-button="roll_cw">Roll CW <span>—</span></li>
+            <li data-button="one">1 <span>—</span></li>
+            <li data-button="two">2 <span>—</span></li>
+            <li data-button="three">3 <span>—</span></li>
+            <li data-button="home">4 · Home <span>—</span></li>
+            <li data-button="esc">Esc <span>—</span></li>
+            <li data-button="alt">Alt <span>—</span></li>
+            <li data-button="shift">Shift <span>—</span></li>
+            <li data-button="ctrl">Ctrl <span>—</span></li>
+            <li data-button="rotation_lock">锁定旋转 <span>—</span></li>
+          </ul>
+        </section>
 
-        <div class="glass-panel event-panel" data-collection-active="false">
+        <section class="glass-panel event-panel" data-collection-active="false" aria-labelledby="event-panel-title">
           <div class="panel-head">
             <h2 id="event-panel-title">Dataset Overview</h2>
-            <div class="system-state">
-              <span class="system-indicator"><i></i><span id="system-label">Sys: Starting</span></span>
-              <span class="temperature-status" data-level="unknown" data-available="false">
-                <i aria-hidden="true"></i><span>WujiHand</span><strong>--</strong>
-              </span>
-              <span class="record-indicator" data-state="starting"><i></i><span id="record-label">Preparing</span></span>
+            <div class="view-switch" role="group" aria-label="记录视图">
+              <button type="button" id="show-history" aria-pressed="true">采集历史</button>
+              <button type="button" id="show-events" aria-pressed="false">运行日志</button>
             </div>
           </div>
-          <section class="collection-summary" aria-label="Collection dataset summary">
-            <div class="collection-title-line">
-              <strong id="collection-task">DATASET</strong>
-              <span id="collection-dataset">正在读取 data/lerobot</span>
-            </div>
-            <div class="collection-metrics">
-              <span>本次保存<strong id="metric-saved">—</strong></span>
-              <span>本次尝试<strong id="metric-attempts">—</strong></span>
-              <span>本次丢弃<strong id="metric-discarded">—</strong></span>
-              <span>历史保存<strong id="metric-history-saved">—</strong></span>
-            </div>
-          </section>
-          <section class="dataset-history" aria-label="Dataset collection history">
-            <div class="history-columns" aria-hidden="true">
-              <span>时间</span><span>Task</span><span>尝试</span><span>保存</span><span>丢弃</span><span>数据集</span>
-            </div>
-            <div class="history-list">
-              <div class="history-row empty">正在读取 data/lerobot…</div>
-            </div>
-          </section>
-          <div class="event-table" role="log" aria-live="polite">
+          <div id="history-view">
+            <section class="collection-summary" aria-label="采集统计">
+              <div class="collection-title-line">
+                <strong id="collection-task">DATASET</strong>
+                <span id="collection-dataset">正在读取 data/lerobot</span>
+              </div>
+              <div class="collection-metrics">
+                <span>本次保存<strong id="metric-saved">—</strong></span>
+                <span>本次尝试<strong id="metric-attempts">—</strong></span>
+                <span>本次丢弃<strong id="metric-discarded">—</strong></span>
+                <span>历史保存<strong id="metric-history-saved">—</strong></span>
+              </div>
+            </section>
+            <section class="dataset-history" aria-label="采集批次">
+              <div id="history-error" hidden>
+                <span id="history-failure" role="status"></span>
+                <button id="retry-history" type="button">重试</button>
+              </div>
+              <div class="history-columns" aria-hidden="true">
+                <span>时间</span><span>Task</span><span>尝试</span><span>保存</span><span>丢弃</span><span>数据集</span>
+              </div>
+              <div class="history-list" tabindex="0" role="region" aria-label="采集历史">
+                <div class="history-row empty">正在读取 data/lerobot…</div>
+              </div>
+            </section>
+          </div>
+          <div class="event-table" hidden>
             <div class="event-columns" aria-hidden="true">
-              <span>Timestamp</span><span>Level</span><span>Message</span>
+              <span>时间</span><span>级别 / 事件</span><span>消息</span>
             </div>
-            <div class="event-list">
-              <div class="event empty">Waiting for collection events.</div>
+            <div class="event-list" tabindex="0" role="log" aria-label="运行日志" aria-live="polite">
+              <div class="event empty">暂无采集事件</div>
             </div>
           </div>
           <div class="health-line">
             <span id="device-summary">UR5 -- · WujiHand -- · Wrist --</span>
+            <span id="temperature-detail"></span>
           </div>
-        </div>
+        </section>
       </section>
     </main>
 
     <template id="camera-template">
       <figure class="camera-feed" data-online="false" data-frame="false">
-        <video autoplay muted playsinline></video>
-        <img alt="Live RGB camera feed" />
-        <span class="camera-empty">WAITING FOR CAMERA</span>
-        <div class="feed-overlays">
-          <span class="camera-title"><i aria-hidden="true"></i><span class="camera-label"></span></span>
-          <span class="camera-stats">
-            <span class="camera-format">--</span>
-            <span class="camera-latency">Lat: --</span>
-          </span>
+        <figcaption class="feed-overlays">
+          <span class="camera-label"></span>
+          <span class="camera-latency">--</span>
+        </figcaption>
+        <div class="camera-view">
+          <video autoplay muted playsinline></video>
+          <img alt="相机画面" />
+          <span class="camera-empty">等待画面</span>
+        </div>
+        <div class="camera-stats">
+          <span class="camera-format">--</span><span class="camera-source"></span>
         </div>
       </figure>
     </template>
-    <script src="/app.js?v=20260823-17" defer></script>
   </body>
 </html>

@@ -117,7 +117,7 @@ function example(kind) {
 }
 
 function error(message) {
-  el("error").textContent = message + " 下方仍显示上一次结果。";
+  el("error").textContent = message + " 结果未更新，请重新选择文件。";
   el("error").hidden = false;
 }
 
@@ -150,7 +150,10 @@ tabs.forEach(button => button.addEventListener("click", () => {
 }));
 el("good").addEventListener("click", () => example("good"));
 el("bad").addEventListener("click", () => example("bad"));
-el("reset").addEventListener("click", () => example("good"));
+el("reset").addEventListener("click", () => {
+  example("good");
+  el("open").focus();
+});
 el("open").addEventListener("click", () => el("file").click());
 el("file").addEventListener("change", event => {
   if (event.target.files.length) read(event.target.files);

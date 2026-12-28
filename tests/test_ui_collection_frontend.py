@@ -54,6 +54,10 @@ def test_dashboard_serves_status_and_static_page() -> None:
         assert "Input Map" in page
         assert "Dataset Overview" in page
         assert 'id="spacemouse-container"' in page
+        assert "<svg" not in page
+        assert "/spacemouse-input-map.svg" not in page
+        assert all(f'data-axis="{index}"' in page for index in range(6))
+        assert 'id="show-history"' in page and 'id="show-events"' in page
         assert 'class="camera-grid"' in page
         assert 'class="temperature-status"' in page
         assert "WujiHand</span><strong>--</strong>" in page
@@ -67,6 +71,8 @@ def test_dashboard_serves_status_and_static_page() -> None:
         style = response.read().decode("utf-8")
         assert "--surface-base: #f2f2f7" in style
         assert "#spacemouse-puck.active" in style
+        assert "object-fit: contain" in style
+        assert "prefers-color-scheme: dark" in style
 
         connection.request("GET", "/app.js")
         response = connection.getresponse()
@@ -83,6 +89,9 @@ def test_dashboard_serves_status_and_static_page() -> None:
         assert 'fetch("/api/collection-history"' in script
         assert 'eventPanel.dataset.collectionActive = String(collectionActive)' in script
         assert "navigator.hid" not in script
+        assert "/spacemouse-input-map.svg" not in script
+        assert "location.replace(" not in script
+        assert 'new EventSource("/api/spacemouse/events")' in script
         assert "__STITCH_CONFIG__" not in script
 
         connection.request("GET", "/spacemouse-input-map.svg")
@@ -228,3 +237,26 @@ def test_camera_only_requires_live_mode() -> None:
         assert str(exc) == "--camera-only requires --live"
     else:
         raise AssertionError("camera-only mode must reject an offline server")
+
+
+def test_dashboard_browser_address_does_not_change_the_listening_host(monkeypatch) -> None:
+    from slai_mi.ui import collection_dashboard as dashboard
+
+    class FakeServer:
+        def __init__(self, address, _handler):
+            self.server_address = address
+
+    monkeypatch.setattr(dashboard, "CollectionDashboardProvider", lambda *a, **kw: object())
+    monkeypatch.setattr(dashboard, "DashboardRuntime", lambda _provider: object())
+    monkeypatch.setattr(dashboard, "build_handler", lambda _runtime: object())
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", FakeServer)
+    for bind, browser in (
+        ("0.0.0.0", "127.0.0.1"),
+        ("::", "127.0.0.1"),
+        ("::1", "[::1]"),
+        ("127.0.0.1", "127.0.0.1"),
+        ("192.168.7.20", "192.168.7.20"),
+    ):
+        ui = dashboard.CollectionDashboard({}, "demo", host=bind, port=8765, open_browser=False)
+        assert ui.server.server_address == (bind, 8765)
+        assert ui.url == f"http://{browser}:8765"

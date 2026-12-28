@@ -1,91 +1,209 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>iPhone raw 6DoF verifier</title>
+    <meta name="color-scheme" content="light dark">
+    <title>Pose Hub · iPhone 六自由度位姿</title>
     <style>
-      :root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f6f7f8; color: #20252a; }
-      * { box-sizing: border-box; }
-      body { margin: 0; overflow: hidden; background: #f6f7f8; }
-      canvas { display: block; }
-      #viewport { position: fixed; inset: 0 29% 0 0; min-width: 0; }
-      #labels { position: fixed; inset: 0 29% 0 0; pointer-events: none; font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #4b5560; }
-      .axis-label { position: absolute; white-space: nowrap; text-shadow: 0 1px 2px #f6f7f8; }
-      #panel { position: fixed; inset: 0 0 0 auto; width: 29%; min-width: 300px; padding: 38px 28px; border-left: 1px solid #d2d7dc; background: #fafbfc; }
-      #status { min-height: 18px; font: 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #9a6700; white-space: pre-wrap; }
-      #values { margin: 26px 0 0; font: 11px/1.42 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #20252a; white-space: pre-wrap; }
-      #result { margin: 29px 0 0; font: 10px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #a13d2d; white-space: pre-wrap; }
-      #help { position: absolute; inset: auto 28px 38px; font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #3f4851; white-space: pre-wrap; }
-      #legend { position: fixed; inset: 22px auto auto 30px; display: grid; gap: 5px; font-size: 11px; color: #303840; pointer-events: none; }
-      #legend[hidden] { display: none; }
-      .legend-row { display: flex; gap: 6px; align-items: center; }
-      .swatch { width: 13px; height: 9px; border: 1px solid #68727c; }
-      #keys { position: fixed; inset: auto auto 18px 24px; display: flex; gap: 5px; opacity: .72; }
-      #keys button { width: 28px; height: 28px; padding: 0; border: 1px solid #b7c0c8; border-radius: 4px; background: #fff; color: #3f4851; font: 600 12px ui-monospace, monospace; cursor: pointer; }
-      #keys button:hover { background: #edf1f4; }
-      #calibration { position: fixed; inset: 0 29% 0 0; display: grid; place-items: center; padding: 22px; background: rgba(246,247,248,.78); backdrop-filter: blur(3px); z-index: 4; }
-      #calibration[hidden] { display: none; }
-      .calibration-box { width: min(430px, 100%); padding: 24px; border: 1px solid #b9c2ca; border-radius: 6px; background: #fff; box-shadow: 0 12px 30px rgba(28,36,43,.14); }
-      #calibration-step { margin: 0 0 8px; font: 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #65717c; text-transform: uppercase; }
-      #calibration-title { margin: 0; font-size: 17px; letter-spacing: 0; }
-      #calibration-instruction { min-height: 46px; margin: 14px 0; font-size: 13px; line-height: 1.55; color: #3f4851; }
-      #calibration-reading { min-height: 17px; margin: 9px 0 16px; font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #168aad; }
-      .progress-track { height: 6px; overflow: hidden; border-radius: 3px; background: #e3e7ea; }
-      #calibration-progress { width: 0; height: 100%; background: #168aad; transition: width .12s linear; }
-      #calibration-action { min-height: 34px; padding: 0 14px; border: 1px solid #59636e; border-radius: 4px; background: #59636e; color: #fff; font-size: 13px; cursor: pointer; }
-      #calibration-action[hidden] { display: none; }
-      #mode-switch { position: fixed; top: 18px; right: calc(29% + 18px); display: grid; grid-template-columns: 1fr 1fr; padding: 2px; border: 1px solid #b7c0c8; border-radius: 5px; background: rgba(255,255,255,.92); z-index: 3; }
-      #mode-switch button { min-width: 60px; height: 28px; padding: 0 10px; border: 0; border-radius: 3px; background: transparent; color: #53616c; font-size: 12px; cursor: pointer; }
-      #mode-switch button.active { background: #59636e; color: #fff; }
-      @media (max-width: 760px) {
-        #viewport, #labels { inset: 0 0 42% 0; }
-        #panel { inset: auto 0 0; width: 100%; min-width: 0; height: 42%; padding: 18px 22px; border-left: 0; border-top: 1px solid #d2d7dc; overflow: auto; }
-        #values { margin-top: 13px; font-size: 10px; }
-        #result { position: static; width: calc(100% - 108px); margin: 12px 0 0; font-size: 9px; }
-        #keys { inset: auto 14px 14px auto; }
-        #help { display: none; }
-        #legend { top: 16px; left: 18px; font-size: 10px; }
-        #calibration { inset: 0 0 42%; padding: 16px; }
-        .calibration-box { padding: 18px; }
-        #mode-switch { top: 12px; right: 12px; }
+      :root {
+        color-scheme: light dark;
+        --paper: #f2f2f7;
+        --panel: #fff;
+        --scene: #f6f7f8;
+        --ink: #1b2230;
+        --muted: #546071;
+        --line: #d7dde6;
+        --link: #1656ad;
+        --selection: #e6f0ff;
+        --error: #ac3123;
+        --success: #09663e;
+        --mono: Menlo, Consolas, monospace;
+        font: 16px/1.45 "Anthropic Serif Web Text Light", Georgia, "Source Han Serif CN", "Songti SC", STSong, serif;
+        color: var(--ink);
+        background: var(--paper);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #11161e;
+          --panel: #1b222d;
+          --scene: #19202a;
+          --ink: #f0f4fb;
+          --muted: #bfcbdd;
+          --line: #384759;
+          --link: #afcfff;
+          --selection: #273f61;
+          --error: #ffab9b;
+          --success: #8bdfb6;
+        }
+      }
+      * { box-sizing: border-box }
+      [hidden] { display: none !important }
+      body, h1, h2, p, pre, figure { margin: 0 }
+      body { padding: 1rem; overflow-wrap: anywhere }
+      h1 { font-size: 1.35rem }
+      h2 { font-size: 1rem }
+      header, #mode-switch, .tools, #legend, .view-controls, #keys, #loading {
+        display: flex; flex-wrap: wrap; gap: .45rem; align-items: center;
+      }
+      header, .tools { justify-content: space-between; gap: .8rem }
+      header { margin-bottom: .9rem }
+      #status, #loading { font-size: .95rem; color: var(--muted) }
+      #status[data-state="connected"] { color: var(--success) }
+      #status[data-state="error"], #loading[data-state="error"], #robot-error { color: var(--error) }
+      #loading { padding: .7rem 0 }
+      .workspace[inert] { color: var(--muted) }
+      .workspace[inert] :is(button, summary) { background: var(--paper); color: var(--muted) }
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1.9fr) minmax(20rem, 1fr);
+        gap: 1rem;
+        align-items: start;
+      }
+      .workspace > * {
+        min-width: 0; background: var(--panel);
+        border: 1px solid var(--line); border-radius: .65rem;
+        padding: 1rem;
+      }
+      button, summary { cursor: pointer; color: var(--ink); font: inherit }
+      button {
+        min-height: 2.4rem; padding: .4rem .8rem;
+        border-radius: .38rem; border: 1px solid var(--line); background: var(--panel);
+      }
+      button:hover, summary:hover { color: var(--link) }
+      button[aria-pressed=true], #calibration-action { color: var(--link); background: var(--selection) }
+      button:disabled { cursor: default; color: var(--muted); background: var(--paper) }
+      :focus-visible { outline: 2px solid var(--link); outline-offset: 3px }
+      kbd { font: .78rem var(--mono); margin-inline-start: .25rem; color: var(--muted) }
+      .scene { position: sticky; top: 1rem }
+      .stage {
+        position: relative;
+        height: clamp(18rem, 52vh, 42rem);
+        height: clamp(18rem, 52svh, 42rem);
+        margin-block: .8rem;
+        background: var(--scene);
+      }
+      #viewport, #labels { position: absolute; inset: 0 }
+      canvas { display: block; width: 100%; height: 100% }
+      #labels { pointer-events: none; font: .78rem var(--mono); color: var(--muted); overflow: hidden }
+      .axis-label { position: absolute; white-space: nowrap; background: var(--scene); padding: .1rem }
+      #legend { color: var(--muted); font-size: .9rem; gap: .4rem 1rem }
+      .legend-row { display: inline-flex; align-items: center; gap: .35rem }
+      .swatch { width: .85rem; height: .65rem; background: #59636e; border: 1px solid var(--muted) }
+      .reference { background: var(--scene) }
+      #keys { margin-top: .9rem; border-top: 1px solid var(--line); padding-top: .9rem }
+      #keys button { flex: 1 1 auto }
+      #calibration { padding-block-end: .9rem; margin-block-end: .9rem; border-bottom: 1px solid var(--line) }
+      summary { font-size: 1.06rem; font-weight: bold }
+      #calibration-step, #calibration-instruction, #calibration-reading, #robot-error, #result { margin-block-start: .55rem }
+      #calibration-step, #calibration-instruction { font-size: .95rem; color: var(--muted) }
+      #calibration-reading { font-variant-numeric: tabular-nums; color: var(--link) }
+      #calibration-action { margin-top: .75rem }
+      progress { display: block; width: 100%; height: .65rem; margin-top: .8rem; accent-color: var(--link) }
+      pre { font: .85rem/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere }
+      #values { margin-top: .65rem; font-variant-numeric: tabular-nums }
+      #result { border-top: 1px solid var(--line); padding-top: .8rem }
+      #result:empty { display: none }
+      @media (max-height: 43rem) { .scene { position: static } }
+      @media (max-width: 53rem) {
+        body { padding: .7rem }
+        .workspace { grid-template-columns: minmax(0, 1fr); gap: .7rem }
+        .workspace > * { padding: .8rem }
+        .scene { position: static }
+        .stage { height: clamp(13rem, 36svh, 25rem) }
+        button { min-height: 2.75rem }
+        #keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+        #keys button { padding: .4rem .15rem; font-size: .92rem }
+        #legend { gap: .6rem }
+        #mode-switch, .view-controls { flex: 1 1 auto }
+        .tools button { flex-grow: 1; font-size: .93rem; padding-inline: .55rem }
+      }
+      @media (max-width: 23rem) { #keys kbd { display: none } }
+      @media (prefers-contrast: more) { :root { --muted: var(--ink); --line: var(--ink) } }
+      @media (forced-colors: active), (prefers-contrast: more) {
+        [aria-pressed=true] { text-decoration: underline }
       }
     </style>
   </head>
   <body>
-    <div id="viewport"></div>
-    <div id="labels"><span class="axis-label" id="x-label">+X  operator right (m)</span><span class="axis-label" id="y-label">+Y  toward monitor (m)</span><span class="axis-label" id="z-label">+Z  above table (m)</span></div>
-    <div id="legend"><div class="legend-row"><span class="swatch" style="background:#59636e"></span>raw relative iPhone pose</div><div class="legend-row"><span class="swatch" style="background:#fafbfc"></span>reset reference</div></div>
-    <div id="mode-switch" role="group" aria-label="Visualization mode"><button id="phone-mode" class="active" type="button">手机</button><button id="robot-mode" type="button">机械臂</button></div>
-    <aside id="panel"><div id="status">Searching for an iPhone...</div><pre id="values">Waiting for the first pose frame...</pre><pre id="result">Complete coordinate setup before motion checks.</pre><pre id="help">C           calibrate phone axes
-A           calibrate robot axes
-SPACE / R   reset zero
-S           5 s still test
-Q / ESC     quit
-
-One Euro adaptive filter
-Scale: 1:1 metric
-UR5: disconnected</pre></aside>
-    <div id="keys"><button id="calibrate" title="Calibrate phone coordinates (C)" aria-label="Calibrate phone coordinates">C</button><button id="robot-calibrate" title="Calibrate robot coordinates (A)" aria-label="Calibrate robot coordinates">A</button><button id="reset" title="Reset zero (R)" aria-label="Reset zero">R</button><button id="still" title="Start still test (S)" aria-label="Start still test">S</button></div>
-    <section id="calibration" aria-live="polite">
-      <div class="calibration-box" role="dialog" aria-labelledby="calibration-title">
-        <div id="calibration-step">Coordinate setup</div>
-        <h1 id="calibration-title">绑定操作坐标系</h1>
-        <p id="calibration-instruction">将用两次直线移动识别你的“向前”和“向右”，同时校准位移与旋转方向。</p>
-        <div class="progress-track"><div id="calibration-progress"></div></div>
-        <div id="calibration-reading">等待实时位姿...</div>
-        <button id="calibration-action" type="button">开始校准</button>
-      </div>
-    </section>
+    <header>
+      <h1>Pose Hub · iPhone 6DoF</h1>
+      <span id="status" role="status">等待连接</span>
+    </header>
+    <noscript>位姿查看器需要启用 JavaScript。</noscript>
+    <div id="loading" role="status">
+      <span id="load-message">正在加载三维视图…</span>
+      <button type="button" id="reload" hidden>重试</button>
+    </div>
+    <main class="workspace" inert>
+      <section class="scene" aria-label="实时三维视图">
+        <div class="tools">
+          <div id="mode-switch" role="group" aria-label="查看对象">
+            <button id="phone-mode" aria-pressed="true" type="button">手机</button>
+            <button id="robot-mode" aria-pressed="false" type="button">机械臂</button>
+          </div>
+          <div class="view-controls" role="group" aria-label="视角">
+            <button type="button" id="zoom-in">放大</button>
+            <button type="button" id="zoom-out">缩小</button>
+            <button type="button" id="view-reset">复位视角</button>
+          </div>
+        </div>
+        <div class="stage" hidden>
+          <div id="viewport" tabindex="0" role="region" aria-label="位姿模型，方向键旋转视角"></div>
+          <div id="labels" aria-hidden="true">
+            <span class="axis-label" id="x-label">+X 向右 (m)</span>
+            <span class="axis-label" id="y-label">+Y 向前 (m)</span>
+            <span class="axis-label" id="z-label">+Z 向上 (m)</span>
+          </div>
+        </div>
+        <div id="legend">
+          <span class="legend-row"><span class="swatch"></span>手机相对位姿</span>
+          <span class="legend-row"><span class="swatch reference"></span>零点参考</span>
+        </div>
+        <p id="robot-error" role="status" hidden></p>
+        <div id="keys" role="group" aria-label="校准与测试">
+          <button id="calibrate" type="button" aria-keyshortcuts="c">手机校准 <kbd>C</kbd></button>
+          <button id="robot-calibrate" type="button" aria-keyshortcuts="a">机械臂校准 <kbd>A</kbd></button>
+          <button id="reset" type="button" aria-keyshortcuts="r Space">重设零点 <kbd>R</kbd></button>
+          <button id="still" type="button" aria-keyshortcuts="s">静止测试 5 秒 <kbd>S</kbd></button>
+        </div>
+      </section>
+      <section id="panel" aria-label="位姿和校准数据">
+        <details id="calibration" open>
+          <summary id="calibration-title">手机坐标系</summary>
+          <p id="calibration-step" role="status">待校准</p>
+          <p id="calibration-instruction">向前、向右各直线移动至少 12 cm。</p>
+          <progress id="calibration-progress" aria-label="本次采样进度" value="0" max="1" hidden></progress>
+          <p id="calibration-reading">等待手机位姿</p>
+          <button id="calibration-action" type="button" disabled>开始校准</button>
+        </details>
+        <h2>实时位姿</h2>
+        <pre id="values">等待第一帧</pre>
+        <pre id="result" role="status"></pre>
+      </section>
+    </main>
     <script type="importmap">
       { "imports": { "three": "https://unpkg.com/three@0.169.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/", "three/examples/jsm/": "https://unpkg.com/three@0.169.0/examples/jsm/" } }
     </script>
     <script type="module">
-      import * as THREE from "three";
-      import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-      import { buildOperatorBasis } from "/assets/pose-calibration.mjs";
-      import { OneEuroQuaternion, OneEuroVector3 } from "/assets/pose-filter.mjs";
-      import URDFLoader from "https://unpkg.com/urdf-loader@0.13.1/src/URDFLoader.js";
+      const reload = document.getElementById("reload");
+      reload.addEventListener("click", () => location.reload());
+      function loadingError(message) {
+        document.getElementById("status").textContent = "三维视图不可用";
+        document.getElementById("loading").dataset.state = "error";
+        document.getElementById("load-message").textContent = message;
+        reload.hidden = false;
+      }
+      const [THREE, { OrbitControls }, { buildOperatorBasis }, { OneEuroQuaternion, OneEuroVector3 }] =
+        await Promise.all([
+          import("three"),
+          import("three/addons/controls/OrbitControls.js"),
+          import("/assets/pose-calibration.mjs"),
+          import("/assets/pose-filter.mjs"),
+        ]).catch(error => {
+          loadingError("三维组件加载失败，检查网络后重试。");
+          throw error;
+        });
 
       const RANGE = 0.35, ROBOT_RANGE = 1.0, TRAIL_SAMPLES = 300, STILL_SECONDS = 5;
       const IPHONE = { x: .0715, y: .1467, z: .00765 };
@@ -97,12 +215,39 @@ UR5: disconnected</pre></aside>
       const calibrationOverlay = document.querySelector("#calibration"), calibrationStep = document.querySelector("#calibration-step");
       const calibrationTitle = document.querySelector("#calibration-title"), calibrationInstruction = document.querySelector("#calibration-instruction");
       const calibrationProgress = document.querySelector("#calibration-progress"), calibrationReading = document.querySelector("#calibration-reading"), calibrationAction = document.querySelector("#calibration-action");
-      const legend = document.querySelector("#legend"), modeSwitch = document.querySelector("#mode-switch");
+      const legend = document.querySelector("#legend"), robotError = document.querySelector("#robot-error");
       const phoneModeButton = document.querySelector("#phone-mode"), robotModeButton = document.querySelector("#robot-mode");
-      const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf6f7f8);
-      const camera = new THREE.PerspectiveCamera(36, 1, .01, 10); camera.up.set(0, 0, 1); camera.position.set(0, -.93, .54); camera.lookAt(0, 0, 0);
-      const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); viewport.append(renderer.domElement);
-      const controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0, 0, 0); controls.enableDamping = true; controls.dampingFactor = .09; controls.minDistance = .28; controls.maxDistance = 1.5;
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(36, 1, .01, 10);
+      camera.up.set(0, 0, 1); camera.position.set(0, -.93, .54); camera.lookAt(0, 0, 0);
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+      } catch (error) {
+        loadingError("WebGL 不可用，启用硬件加速后重试。");
+        throw error;
+      }
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.domElement.setAttribute("aria-hidden", "true");
+      viewport.append(renderer.domElement);
+      document.querySelector(".stage").hidden = false;
+      document.getElementById("loading").hidden = true;
+      document.querySelector(".workspace").removeAttribute("inert");
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.dampingFactor = .09; controls.minDistance = .28; controls.maxDistance = 1.5;
+      const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+      const colorPreference = matchMedia("(prefers-color-scheme: dark)");
+      const opaquePreference = matchMedia("(prefers-reduced-transparency: reduce)");
+      function applyPreferences() {
+        controls.enableDamping = !motionPreference.matches;
+        scene.background = new THREE.Color(getComputedStyle(viewport).getPropertyValue("--scene").trim());
+        for (const grid of [phoneGrid, robotGrid]) {
+          const lines = grid.children[0].material;
+          lines.opacity = opaquePreference.matches ? 1 : .43;
+          lines.color.setHex(opaquePreference.matches ? (colorPreference.matches ? 0x3c4956 : 0xd6dce0) : 0xaeb7bf);
+          grid.children[1].children.forEach(axis => axis.material.color.setHex(colorPreference.matches ? 0xaabdcf : 0x53616c));
+        }
+      }
       scene.add(new THREE.HemisphereLight(0xffffff, 0xb9c3cb, 2.3));
       scene.add(new THREE.DirectionalLight(0xffffff, 1.1).translateZ(.5));
       const phoneVisual = new THREE.Group(), robotVisual = new THREE.Group(); robotVisual.visible = false; scene.add(phoneVisual, robotVisual);
@@ -122,6 +267,10 @@ UR5: disconnected</pre></aside>
         }); group.add(axes); return group;
       }
       const phoneGrid = makeGrid(RANGE, 8), robotGrid = makeGrid(ROBOT_RANGE, 10), robotOperatorAxes = new THREE.Group(); robotGrid.visible = false; robotOperatorAxes.visible = false; scene.add(phoneGrid, robotGrid, robotOperatorAxes);
+      applyPreferences();
+      for (const pref of [motionPreference, colorPreference, opaquePreference]) {
+        pref.addEventListener("change", applyPreferences);
+      }
       phoneVisual.add(new THREE.Mesh(new THREE.SphereGeometry(.004, 12, 12), new THREE.MeshBasicMaterial({ color: 0x98a2ad })));
 
       function addEdges(parent, size, color, center = new THREE.Vector3()) {
@@ -186,6 +335,7 @@ UR5: disconnected</pre></aside>
       function positionCamera() {
         const robotMode = viewMode === "robot";
         if (!robotMode) {
+          camera.near = .01; camera.far = 10; camera.updateProjectionMatrix();
           camera.position.set(0, -.93, .54); controls.target.set(0, 0, 0); controls.maxDistance = 1.5; controls.update(); return;
         }
         if (robot) {
@@ -205,10 +355,39 @@ UR5: disconnected</pre></aside>
         camera.position.copy(target).add(basePosition.sub(target).multiplyScalar(narrowScreenScale));
         controls.target.copy(target); controls.maxDistance = 4; controls.update();
       }
+      function zoom(factor) {
+        const offset = camera.position.clone().sub(controls.target);
+        const distance = THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance);
+        camera.position.copy(controls.target).add(offset.setLength(distance));
+        controls.update();
+      }
+      viewport.addEventListener("keydown", event => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+        const turns = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: 1, ArrowDown: -1};
+        if (!Object.hasOwn(turns, event.key)) return;
+        event.preventDefault();
+        const offset = camera.position.clone().sub(controls.target);
+        const angle = turns[event.key] * Math.PI / 24;
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          offset.applyAxisAngle(camera.up, angle);
+        } else {
+          const axis = offset.clone().cross(camera.up).normalize();
+          const pitch = Math.asin(THREE.MathUtils.clamp(offset.z / offset.length(), -1, 1));
+          offset.applyAxisAngle(axis, THREE.MathUtils.clamp(pitch + angle, -1.52, 1.52) - pitch);
+        }
+        camera.position.copy(controls.target).add(offset);
+        controls.update();
+      });
+      document.getElementById("zoom-in").addEventListener("click", () => zoom(.8));
+      document.getElementById("zoom-out").addEventListener("click", () => zoom(1.25));
+      document.getElementById("view-reset").addEventListener("click", positionCamera);
       function setVisualizationMode(mode) {
         viewMode = mode; const robotMode = mode === "robot";
         phoneVisual.visible = !robotMode; phoneGrid.visible = !robotMode; robotVisual.visible = robotMode; robotGrid.visible = robotMode; robotOperatorAxes.visible = robotMode;
-        legend.hidden = robotMode; phoneModeButton.classList.toggle("active", !robotMode); robotModeButton.classList.toggle("active", robotMode);
+        legend.hidden = robotMode;
+        robotError.hidden = !robotMode || !robotError.textContent;
+        phoneModeButton.setAttribute("aria-pressed", String(!robotMode));
+        robotModeButton.setAttribute("aria-pressed", String(robotMode));
         activeRange = robotMode ? ROBOT_RANGE : RANGE;
         positionCamera();
         values.textContent = values.textContent.replace(/VIEW\s+(?:28DoF ROBOT|IPHONE)/, `VIEW    ${robotMode ? "28DoF ROBOT" : "IPHONE"}`);
@@ -216,7 +395,7 @@ UR5: disconnected</pre></aside>
       }
       function applyIKSolution(solution) {
         solution.joint_names.forEach((name, index) => { const value = solution.joint_positions_rad[index]; targetJointValues.set(name, value); if (!currentJointValues.has(name)) currentJointValues.set(name, value); });
-        ikSummary = solution.converged ? `IK ${(solution.position_error_m * 1000).toFixed(1)} mm  ${(solution.rotation_error_rad * 180 / Math.PI).toFixed(1)} deg  ${solution.solve_ms.toFixed(1)} ms  4090` : `IK unreachable  ${(solution.position_error_m * 1000).toFixed(1)} mm`;
+        ikSummary = solution.converged ? `IK ${(solution.position_error_m * 1000).toFixed(1)} mm  ${(solution.rotation_error_rad * 180 / Math.PI).toFixed(1)} deg  ${solution.solve_ms.toFixed(1)} ms` : `IK unreachable  ${(solution.position_error_m * 1000).toFixed(1)} mm`;
       }
       function requestIKBind() {
         ikBound = false;
@@ -232,7 +411,7 @@ UR5: disconnected</pre></aside>
         ikSocket.onmessage = event => {
           const message = JSON.parse(event.data);
           if (message.type === "authenticated") {
-            ikReady = true; ikSummary = operatorFromWorld ? "IK ready on 4090" : "IK waiting for calibration";
+            ikReady = true; ikSummary = operatorFromWorld ? "IK ready" : "IK waiting for calibration";
             restoreRobotAlignment();
             if (teleopEnabled) requestIKBind();
           }
@@ -253,7 +432,14 @@ UR5: disconnected</pre></aside>
             if (calibration.mode === "robot" && !calibrationOverlay.hidden && (robotCalibration.pendingCapture || awaitingAlignmentCalibration)) robotCalibrationError(message.detail);
           }
         };
-        ikSocket.onclose = () => { ikReady = false; ikSummary = "IK reconnecting to 4090"; setTimeout(connectIK, 1000); };
+        ikSocket.onclose = () => {
+          ikReady = false;
+          ikSummary = "IK reconnecting";
+          if (robotCalibration.pendingCapture || awaitingAlignmentCalibration) {
+            robotCalibrationError("IK 连接中断，等待重连后重新采集。");
+          }
+          setTimeout(connectIK, 1000);
+        };
         ikSocket.onerror = () => ikSocket.close();
       }
       function requestIK(transform) {
@@ -266,8 +452,13 @@ UR5: disconnected</pre></aside>
         if (!robot) return; const amount = 1 - Math.exp(-dt / .055);
         targetJointValues.forEach((target, name) => { const current = currentJointValues.get(name) ?? target, value = current + amount * (target - current); currentJointValues.set(name, value); robot.joints[name]?.setJointValue(value); });
       }
-      const urdfLoader = new URDFLoader();
-      urdfLoader.load(
+      function robotModelError(error) {
+        robotLoadState = "robot model failed"; ikSummary = error?.message || robotLoadState;
+        robotError.textContent = "机械臂模型加载失败，检查 URDF 与模型资源后刷新。";
+        robotError.hidden = viewMode !== "robot";
+      }
+      import("https://unpkg.com/urdf-loader@0.13.1/src/URDFLoader.js")
+        .then(({ default: URDFLoader }) => new URDFLoader().load(
         "/robot-assets/ur5_wrist_wuji_right.urdf",
         loaded => {
           robot = loaded; robot.name = "UR5 Wrist Wujihand 28DoF";
@@ -275,8 +466,8 @@ UR5: disconnected</pre></aside>
           robotVisual.add(robot); robotLoadState = "robot model ready"; if (viewMode === "robot") { ikSummary = operatorFromWorld ? "IK ready" : "IK waiting for calibration"; positionCamera(); }
         },
         undefined,
-        error => { robotLoadState = "robot model failed"; ikSummary = error?.message || robotLoadState; },
-      );
+        robotModelError,
+      )).catch(robotModelError);
       function matrixFromRowMajor(v) { return new THREE.Matrix4().set(...v); }
       function rawPosition(matrix) { return new THREE.Vector3().setFromMatrixPosition(matrix); }
       function relativePose(current) {
@@ -309,17 +500,37 @@ UR5: disconnected</pre></aside>
           ikSummary = "HOLD - press and hold on iPhone to bind";
         }
       }
+      let lastTrigger = document.querySelector("#calibrate");
+      function revealCalibration(trigger) {
+        if (!calibrationOverlay.contains(document.activeElement)) lastTrigger = trigger;
+        calibrationOverlay.hidden = false;
+        calibrationOverlay.open = true;
+        calibrationTitle.focus();
+      }
+      function closeCalibration() {
+        const restoreFocus = calibrationOverlay.contains(document.activeElement);
+        calibrationOverlay.open = false;
+        if (restoreFocus) lastTrigger.focus();
+      }
       function setCalibrationView({ step, title, instruction, progress = 0, reading = "", action = "", actionVisible = false }) {
         calibrationStep.textContent = step; calibrationTitle.textContent = title; calibrationInstruction.textContent = instruction;
-        calibrationProgress.style.width = `${Math.max(0, Math.min(1, progress)) * 100}%`; calibrationReading.textContent = reading;
-        calibrationAction.textContent = action; calibrationAction.hidden = !actionVisible;
+        calibrationProgress.hidden = actionVisible;
+        calibrationProgress.value = Math.max(0, Math.min(1, progress));
+        calibrationReading.textContent = reading;
+        if (!actionVisible && document.activeElement === calibrationAction) calibrationTitle.focus();
+        calibrationAction.disabled = false;
+        calibrationAction.textContent = action;
+        calibrationAction.hidden = !actionVisible;
       }
       function requestRobotPose(capture) {
         if (!ikReady || !ikSocket || ikSocket.readyState !== WebSocket.OPEN) {
-          robotCalibrationError("IK WebSocket 尚未连接，请稍后重试。"); return;
+          robotCalibrationError("IK 未连接，恢复后重试。"); return;
         }
+        if (robotCalibration.pendingCapture || awaitingAlignmentCalibration) return;
         robotCalibration.pendingCapture = capture; ikRequestID += 1;
-        calibrationReading.textContent = "正在读取机械臂实时关节状态...";
+        if (document.activeElement === calibrationAction) calibrationTitle.focus();
+        calibrationAction.disabled = true;
+        calibrationReading.textContent = "正在读取机械臂关节状态…";
         ikSocket.send(JSON.stringify({ type: "robot_pose", request_id: ikRequestID }));
       }
       function handleRobotPose(message) {
@@ -329,33 +540,39 @@ UR5: disconnected</pre></aside>
         const point = message.translation_m;
         if (capture === "origin") {
           robotCalibration.origin = point; robotCalibration.phase = "right";
-          setCalibrationView({ step: "Robot 2 / 3", title: "机械臂向右", instruction: "使用机械臂示教或点动，让掌心沿操作员右侧移动至少 8 cm；保持掌心朝向基本不变，然后采集。", reading: `原点 ${triplet(point, 3)} m`, action: "采集右侧点", actionVisible: true });
+          setCalibrationView({ step: "机械臂 · 右侧", title: "机械臂向右", instruction: "手动示教或点动，保持掌心朝向，向操作员右侧移动至少 8 cm。", reading: `原点 ${triplet(point, 3)} m`, action: "采集右侧点", actionVisible: true });
         } else if (capture === "right") {
           robotCalibration.rightPoint = point; robotCalibration.phase = "forward";
-          setCalibrationView({ step: "Robot 3 / 3", title: "机械臂向前", instruction: "先回到刚才原点，再让掌心沿操作员正前方移动至少 8 cm，然后采集。", reading: `右侧点 ${triplet(point, 3)} m`, action: "采集前方点", actionVisible: true });
+          setCalibrationView({ step: "机械臂 · 前方", title: "机械臂向前", instruction: "手动回到原点，保持掌心朝向，向操作员前方移动至少 8 cm。", reading: `右侧点 ${triplet(point, 3)} m`, action: "采集前方点", actionVisible: true });
         } else if (capture === "forward") {
           robotCalibration.forwardPoint = point; awaitingAlignmentCalibration = true;
-          calibrationAction.hidden = true; calibrationReading.textContent = "正在计算机器人轴对齐...";
+          calibrationAction.hidden = true; calibrationReading.textContent = "正在计算坐标对齐…";
           ikSocket.send(JSON.stringify({ type: "calibrate_alignment", origin: robotCalibration.origin, right_point: robotCalibration.rightPoint, forward_point: robotCalibration.forwardPoint }));
         }
       }
       function finishRobotCalibration(message) {
         awaitingAlignmentCalibration = false; robotCalibration.phase = "complete"; calibration.phase = "complete";
-        setCalibrationView({ step: "Robot calibrated", title: "机械臂坐标系绑定完成", instruction: "操作员向右、向前、向上已映射到机器人 base_link。重新按住 iPhone 时会从机械臂当前掌心位姿继续。", progress: 1, reading: `right ${(message.right_distance_m * 100).toFixed(1)} cm  forward ${(message.forward_distance_m * 100).toFixed(1)} cm  angle ${message.angle_deg.toFixed(1)} deg`, action: "进入实时视图", actionVisible: true });
-        result.textContent = "Phone and robot coordinate frames calibrated. Hold on iPhone to bind current palm pose.";
+        setCalibrationView({ step: "机械臂校准成功", title: "机械臂坐标系绑定完成", instruction: "操作员向右、向前、向上已映射到机器人 base_link。重新按住 iPhone 时会从机械臂当前掌心位姿继续。", progress: 1, reading: `right ${(message.right_distance_m * 100).toFixed(1)} cm  forward ${(message.forward_distance_m * 100).toFixed(1)} cm  angle ${message.angle_deg.toFixed(1)} deg`, action: "进入实时视图", actionVisible: true });
+        result.textContent = "机械臂坐标系已绑定。按住 iPhone 控制时，将从当前掌心位姿继续。";
         if (teleopEnabled) requestIKBind();
       }
       function robotCalibrationError(message) {
         awaitingAlignmentCalibration = false; robotCalibration.pendingCapture = null; robotCalibration.phase = "error";
-        setCalibrationView({ step: "Robot calibration failed", title: "机械臂坐标采集失败", instruction: message, reading: "确认 4090 正持续回传关节状态，并让两次移动超过 8 cm、方向接近垂直。", action: "重新开始", actionVisible: true });
+        setCalibrationView({ step: "校准失败", title: "机械臂坐标采集失败", instruction: message, reading: "检查关节回传。两次移动需至少 8 cm，方向接近垂直。", action: "重新开始", actionVisible: true });
       }
       function openRobotCalibration() {
-        calibration.mode = "robot"; calibration.phase = "robot"; calibrationOverlay.hidden = false; setVisualizationMode("robot");
+        revealCalibration(document.getElementById("robot-calibrate"));
+        if (awaitingAlignmentCalibration || robotCalibration.pendingCapture) return;
+        calibration.mode = "robot"; calibration.phase = "robot"; setVisualizationMode("robot");
         robotCalibration.phase = "idle"; robotCalibration.pendingCapture = null; robotCalibration.origin = null; robotCalibration.rightPoint = null; robotCalibration.forwardPoint = null;
-        setCalibrationView({ step: "Robot 1 / 3", title: "采集机械臂原点", instruction: "先松开 iPhone 控制。将机械臂停在准备开始遥操的姿态；这里只读取关节状态，不会命令机械臂运动。", reading: "等待采集当前 right_palm_link 位姿", action: "采集原点", actionVisible: true });
+        setCalibrationView({ step: "机械臂 · 原点", title: "采集机械臂原点", instruction: "先松开 iPhone 控制，让机械臂停在遥操作起始姿态。本次采集只读取关节状态。", reading: "等待采集当前 right_palm_link 位姿", action: "采集原点", actionVisible: true });
       }
       function robotCalibrationAction() {
-        if (robotCalibration.phase === "complete") { calibrationOverlay.hidden = true; return; }
+        if (robotCalibration.phase === "complete") {
+          closeCalibration();
+          calibrationOverlay.hidden = true;
+          return;
+        }
         if (robotCalibration.phase === "idle" || robotCalibration.phase === "error") { openRobotCalibration(); requestRobotPose("origin"); }
         else if (robotCalibration.phase === "right") requestRobotPose("right");
         else if (robotCalibration.phase === "forward") requestRobotPose("forward");
@@ -364,67 +581,71 @@ UR5: disconnected</pre></aside>
         const mean = new THREE.Vector3(); samples.forEach(sample => mean.add(sample)); return mean.multiplyScalar(1 / Math.max(samples.length, 1));
       }
       function startCalibration() {
-        if (!latestRaw) { calibrationReading.textContent = "等待 iPhone 实时位姿..."; return; }
+        if (!latestRaw || streamIsStale) { calibrationReading.textContent = "等待 iPhone 实时位姿…"; return; }
         operatorFromWorld = null; zero = latestRaw.clone(); resetPoseFilters(); trailPoints.length = 0; trail.geometry.setFromPoints([]);
         calibration.phase = "origin"; calibration.deadline = performance.now() + 2500; calibration.samples = [];
-        setCalibrationView({ step: "Step 1 / 4", title: "保持在起点", instruction: "把手机放在操作起点，保持当前朝向并静止，倒计时结束后自动采集。", reading: "2.5 s", progress: 0 });
+        setCalibrationView({ step: "手机 · 采集原点", title: "保持在起点", instruction: "手机在起点静止 2.5 秒，保持朝向。", reading: "2.5 s", progress: 0 });
       }
       function calibrationError(message) {
         calibration.phase = "error";
-        setCalibrationView({ step: "Calibration failed", title: "需要重新采集", instruction: message, reading: "两次移动应在同一水平面且接近垂直。", action: "重新开始", actionVisible: true });
+        setCalibrationView({ step: "校准失败", title: "需要重新采集", instruction: message, reading: "两次移动应在同一水平面且接近垂直。", action: "重新开始", actionVisible: true });
       }
       function processCalibration(current) {
-        const point = rawPosition(current), now = performance.now();
+        if (calibration.mode !== "phone" || ["error", "complete"].includes(calibration.phase)) return;
         if (calibration.phase === "idle") {
-          calibrationReading.textContent = "实时流已连接，可以开始";
+          if (calibrationAction.disabled) {
+            calibrationAction.disabled = false;
+            calibrationReading.textContent = "已收到实时位姿";
+          }
           return;
         }
+        const point = rawPosition(current), now = performance.now();
         if (calibration.phase === "origin") {
           const remaining = Math.max(0, calibration.deadline - now);
           if (remaining <= 700) calibration.samples.push(point.clone());
-          calibrationProgress.style.width = `${(1 - remaining / 2500) * 100}%`; calibrationReading.textContent = `${(remaining / 1000).toFixed(1)} s`;
+          calibrationProgress.value = 1 - remaining / 2500; calibrationReading.textContent = `${(remaining / 1000).toFixed(1)} s`;
           if (remaining === 0) {
             calibration.origin = meanPosition(calibration.samples.length ? calibration.samples : [point]); calibration.phase = "forward";
-            setCalibrationView({ step: "Step 2 / 4", title: "向前移动", instruction: "保持手机朝向不变，沿你认为的正前方直线移动至少 12 cm。", reading: "0.0 / 12 cm" });
+            setCalibrationView({ step: "手机 · 采集前方点", title: "向前移动", instruction: "保持朝向，直线向前至少 12 cm。", reading: "0.0 / 12 cm" });
           }
           return;
         }
         const distance = point.distanceTo(calibration.origin);
         if (calibration.phase === "forward") {
-          calibrationProgress.style.width = `${Math.min(1, distance / CALIBRATION_MOVE_M) * 100}%`; calibrationReading.textContent = `${(distance * 100).toFixed(1)} / 12 cm`;
+          calibrationProgress.value = Math.min(1, distance / CALIBRATION_MOVE_M); calibrationReading.textContent = `${(distance * 100).toFixed(1)} / 12 cm`;
           if (distance >= CALIBRATION_MOVE_M) {
             calibration.forwardPoint = point.clone(); calibration.phase = "returnForward";
-            setCalibrationView({ step: "Step 3 / 4", title: "回到起点", instruction: "把手机沿原路径移回刚才的起点。", reading: `${(distance * 100).toFixed(1)} cm from origin` });
+            setCalibrationView({ step: "手机 · 前向回程", title: "回到起点", instruction: "沿原路回到起点。", reading: `${(distance * 100).toFixed(1)} cm（距原点）` });
           }
           return;
         }
         if (calibration.phase === "returnForward") {
-          calibrationProgress.style.width = `${Math.max(0, 1 - distance / CALIBRATION_MOVE_M) * 100}%`; calibrationReading.textContent = `${(distance * 100).toFixed(1)} cm from origin`;
+          calibrationProgress.value = Math.max(0, 1 - distance / CALIBRATION_MOVE_M); calibrationReading.textContent = `${(distance * 100).toFixed(1)} cm（距原点）`;
           if (distance <= CALIBRATION_RETURN_M) {
             calibration.phase = "right";
-            setCalibrationView({ step: "Step 4 / 4", title: "向右移动", instruction: "保持手机朝向不变，从起点沿你的正右方直线移动至少 12 cm。", reading: "0.0 / 12 cm" });
+            setCalibrationView({ step: "手机 · 采集右侧点", title: "向右移动", instruction: "保持朝向，从起点直线向右至少 12 cm。", reading: "0.0 / 12 cm" });
           }
           return;
         }
         if (calibration.phase === "right") {
-          calibrationProgress.style.width = `${Math.min(1, distance / CALIBRATION_MOVE_M) * 100}%`; calibrationReading.textContent = `${(distance * 100).toFixed(1)} / 12 cm`;
+          calibrationProgress.value = Math.min(1, distance / CALIBRATION_MOVE_M); calibrationReading.textContent = `${(distance * 100).toFixed(1)} / 12 cm`;
           if (distance >= CALIBRATION_MOVE_M) {
             calibration.rightPoint = point.clone();
             try {
               const built = buildOperatorBasis({ origin: calibration.origin.toArray(), forwardPoint: calibration.forwardPoint.toArray(), rightPoint: calibration.rightPoint.toArray() });
               operatorFromWorld = new THREE.Matrix3().set(...built.matrix); calibration.metrics = built; calibration.phase = "returnFinal";
-              setCalibrationView({ step: "Final", title: "再次回到起点", instruction: "坐标方向已识别。回到起点后将自动设零。", reading: `${(distance * 100).toFixed(1)} cm from origin` });
+              setCalibrationView({ step: "手机 · 右向回程", title: "再次回到起点", instruction: "坐标方向已识别。回到起点后将自动设零。", reading: `${(distance * 100).toFixed(1)} cm（距原点）` });
             } catch (error) { calibrationError(error.message); }
           }
           return;
         }
         if (calibration.phase === "returnFinal") {
-          calibrationProgress.style.width = `${Math.max(0, 1 - distance / CALIBRATION_MOVE_M) * 100}%`; calibrationReading.textContent = `${(distance * 100).toFixed(1)} cm from origin`;
+          calibrationProgress.value = Math.max(0, 1 - distance / CALIBRATION_MOVE_M); calibrationReading.textContent = `${(distance * 100).toFixed(1)} cm（距原点）`;
           if (distance <= CALIBRATION_RETURN_M) {
             zero = current.clone(); resetPoseFilters(); trailPoints.length = 0; trail.geometry.setFromPoints([]); calibration.phase = "complete";
             const metrics = calibration.metrics;
-            setCalibrationView({ step: "Phone calibrated", title: "手机坐标系完成", instruction: "手机的向右、向前、向上已经识别。下一步用机械臂掌心移动校准 base_link 与操作坐标之间的方向。", progress: 1, reading: `forward ${(metrics.forwardDistance * 100).toFixed(1)} cm  right ${(metrics.rightDistance * 100).toFixed(1)} cm  angle ${metrics.angleDeg.toFixed(1)} deg`, action: "继续校准机械臂", actionVisible: true });
-            result.textContent = "Phone operator frame calibrated. Continue with robot-axis calibration.";
+            setCalibrationView({ step: "手机校准成功", title: "手机坐标系完成", instruction: "已识别手机的右、前、上方向。机械臂基座方向需单独校准。", progress: 1, reading: `forward ${(metrics.forwardDistance * 100).toFixed(1)} cm  right ${(metrics.rightDistance * 100).toFixed(1)} cm  angle ${metrics.angleDeg.toFixed(1)} deg`, action: "继续校准机械臂", actionVisible: true });
+            result.textContent = "手机坐标系已绑定。";
           }
         }
       }
@@ -437,11 +658,35 @@ UR5: disconnected</pre></aside>
         const d = 180 / Math.PI; return [x*d, y*d, z*d];
       }
       function triplet(v, precision) { return v.map(n => `${n >= 0 ? "+" : ""}${n.toFixed(precision)}`).join("  "); }
-      function reset() { zero = latestRaw ? latestRaw.clone() : null; resetPoseFilters(); trailPoints.length = 0; trail.geometry.setFromPoints([]); stillDeadline = 0; stillSamples = []; if (teleopEnabled) requestIKBind(); result.textContent = "Zero reset and robot reference rebound. Press S for a 5 s still test."; }
-      function startStillTest() { if (!latestAt) return; stillDeadline = performance.now() + STILL_SECONDS * 1000; stillSamples = []; result.textContent = `Still test running: ${STILL_SECONDS.toFixed(1)} s\nDo not touch the phone.`; }
+      function setStatus(label, state) {
+        if (status.textContent !== label) status.textContent = label;
+        if (status.dataset.state !== state) status.dataset.state = state;
+      }
+      function hasPose() {
+        if (latestRaw && !streamIsStale) return true;
+        result.textContent = "暂无有效位姿，恢复连接后重试。";
+        return false;
+      }
+      function reset() {
+        if (!hasPose()) return;
+        zero = latestRaw.clone();
+        resetPoseFilters();
+        trailPoints.length = 0;
+        trail.geometry.setFromPoints([]);
+        stillDeadline = 0;
+        stillSamples = [];
+        if (teleopEnabled) requestIKBind();
+        result.textContent = "手机位姿已设为零点。";
+      }
+      function startStillTest() {
+        if (!hasPose()) return;
+        stillDeadline = performance.now() + STILL_SECONDS * 1000;
+        stillSamples = [];
+        result.textContent = "静止测试中，保持手机静止。";
+      }
       function standardDeviation(samples) { const mean = samples.reduce((a,b) => a+b,0) / samples.length; return Math.sqrt(samples.reduce((a,b) => a+(b-mean)**2,0) / samples.length); }
       function finishStillTest() {
-        if (stillSamples.length < 2) { result.textContent = "Still test failed: fewer than two frames.\nCheck tracking and press S again."; return; }
+        if (stillSamples.length < 2) { result.textContent = "静止测试失败。有效帧不足两帧，检查跟踪后重试。"; return; }
         const positions = [0,1,2].map(i => stillSamples.map(s => s.position[i] * 1000));
         const first = stillSamples[0].quaternion, mean = new THREE.Vector4();
         stillSamples.forEach(s => { const q = s.quaternion.clone(); if (q.dot(first) < 0) q.set(-q.x,-q.y,-q.z,-q.w); mean.add(q); });
@@ -467,22 +712,31 @@ UR5: disconnected</pre></aside>
         previous = { sequence: pose.sequence, timestamp };
         const rpy = eulerXYZDegrees(relative), tracking = pose.tracking;
         values.textContent = `${operatorFromWorld ? "CALIBRATED" : "RAW"} RELATIVE 6DoF\nONE EURO LOW-LATENCY\nCONTROL ${teleopEnabled ? "ENGAGED" : "HOLD"}\nVIEW    ${viewMode === "robot" ? "28DoF ROBOT" : "IPHONE"}${viewMode === "robot" ? `\nALIGN   ${alignmentSource}` : ""}\n\nXYZ (m)\n${triplet([p.x,p.y,p.z], 4)}\n\nXYZ (mm)\n${triplet([p.x*1000,p.y*1000,p.z*1000], 1)}\n\nRPY (deg)\n${triplet(rpy, 1)}\n\nrate    ${rateHz.toFixed(1).padStart(5)} Hz\nframe   ${String(pose.sequence).padStart(6)}\nquality ${tracking}${viewMode === "robot" ? `\n${ikSummary}` : ""}`;
-        latestAt = message.received_at_unix_s; streamIsStale = false; status.textContent = "Receiving iPhone pose frames"; status.style.color = "#1a7f37";
+        latestAt = message.received_at_unix_s;
+        streamIsStale = false;
+        setStatus("正在接收 iPhone 位姿", "connected");
         if (stillDeadline) { stillSamples.push({ position: [p.x,p.y,p.z], quaternion: new THREE.Quaternion().setFromRotationMatrix(relative) }); const remain = stillDeadline - performance.now(); if (remain > 0) result.textContent = `Still test running: ${(remain/1000).toFixed(1)} s\nsamples: ${stillSamples.length}`; else { stillDeadline = 0; finishStillTest(); } }
       }
       function connect() {
-        if (!viewerToken) { status.textContent = "Missing viewer token"; status.style.color = "#b42318"; return; }
+        if (!viewerToken) {
+          setStatus("查看链接不完整，请重新打开 Pose Hub 生成的链接。", "error");
+          return;
+        }
         const scheme = location.protocol === "https:" ? "wss" : "ws";
         const socket = new WebSocket(`${scheme}://${location.host}/ws/view/${encodeURIComponent(sessionId)}`);
         socket.onopen = () => socket.send(JSON.stringify({ type: "auth", token: viewerToken }));
         socket.onmessage = event => { const message = JSON.parse(event.data); if (message.type === "pose") updatePose(message); };
-        socket.onclose = () => { status.textContent = "Viewer disconnected; reconnecting..."; status.style.color = "#b42318"; setTimeout(connect, 1500); };
+        socket.onclose = () => {
+          setStatus("位姿连接中断，正在重连…", "error");
+          setTimeout(connect, 1500);
+        };
         socket.onerror = () => socket.close();
       }
       function resize() {
         const rect = viewport.getBoundingClientRect(), compact = rect.width <= 760;
-        camera.aspect = rect.width / rect.height; camera.updateProjectionMatrix(); renderer.setSize(rect.width, rect.height); positionCamera();
-        const labels = compact ? ["+X right", "+Y forward", "+Z up"] : ["+X  operator right (m)", "+Y  toward monitor (m)", "+Z  above table (m)"];
+        if (!rect.width || !rect.height) return;
+        camera.aspect = rect.width / rect.height; camera.updateProjectionMatrix(); renderer.setSize(rect.width, rect.height, false); positionCamera();
+        const labels = compact ? ["+X 右 (m)", "+Y 前 (m)", "+Z 上 (m)"] : ["+X 操作员右侧 (m)", "+Y 朝显示器 (m)", "+Z 桌面上方 (m)"];
         axisLabels.forEach((label, index) => { label.textContent = labels[index]; });
       }
       function updateAxisLabels() {
@@ -491,15 +745,25 @@ UR5: disconnected</pre></aside>
         pts.forEach((p,i) => {
           p.project(camera); const rect = viewport.getBoundingClientRect(), label = axisLabels[i];
           let left = (p.x + 1) * rect.width / 2 + 5, top = (-p.y + 1) * rect.height / 2 - 12;
-          if (i === 2 && rect.width <= 760) {
-            const switchRect = modeSwitch.getBoundingClientRect();
-            left = Math.min(left, switchRect.left - rect.left - label.offsetWidth - 8);
-          }
           label.style.left = `${Math.max(7, Math.min(left, rect.width - label.offsetWidth - 7))}px`;
           label.style.top = `${Math.max(7, Math.min(top, rect.height - label.offsetHeight - 7))}px`;
         });
       }
-      function openCalibration() { calibration.mode = "phone"; calibrationOverlay.hidden = false; calibration.phase = "idle"; setVisualizationMode("phone"); setCalibrationView({ step: "Coordinate setup", title: "绑定手机操作坐标系", instruction: "先用两次直线移动识别手机的“向前”和“向右”，随后会继续校准机械臂基座方向。", reading: latestRaw ? "实时流已连接，可以开始" : "等待实时位姿...", action: "开始校准", actionVisible: true }); }
+      function openCalibration() {
+        revealCalibration(document.getElementById("calibrate"));
+        if (awaitingAlignmentCalibration || robotCalibration.pendingCapture) return;
+        calibration.mode = "phone";
+        calibration.phase = "idle";
+        setVisualizationMode("phone");
+        const ready = latestRaw && !streamIsStale;
+        setCalibrationView({
+          step: "待校准", title: "手机坐标系",
+          instruction: "向前、向右各直线移动至少 12 cm。",
+          reading: ready ? "已收到实时位姿" : "等待手机位姿",
+          action: "开始校准", actionVisible: true,
+        });
+        calibrationAction.disabled = !ready;
+      }
       calibrationAction.addEventListener("click", () => {
         if (calibration.mode === "robot") robotCalibrationAction();
         else if (calibration.phase === "complete") openRobotCalibration();
@@ -507,8 +771,22 @@ UR5: disconnected</pre></aside>
       });
       phoneModeButton.addEventListener("click", () => setVisualizationMode("phone")); robotModeButton.addEventListener("click", () => setVisualizationMode("robot"));
       document.querySelector("#calibrate").addEventListener("click", openCalibration); document.querySelector("#robot-calibrate").addEventListener("click", openRobotCalibration); document.querySelector("#reset").addEventListener("click", reset); document.querySelector("#still").addEventListener("click", startStillTest);
-      addEventListener("keydown", event => { if (event.key === " " || event.key.toLowerCase() === "r") { event.preventDefault(); reset(); } else if (event.key.toLowerCase() === "c") openCalibration(); else if (event.key.toLowerCase() === "a") openRobotCalibration(); else if (event.key.toLowerCase() === "s") startStillTest(); else if (event.key === "Escape" || event.key.toLowerCase() === "q") status.textContent = "Viewer remains open"; });
-      addEventListener("resize", resize); resize(); connectIK();
+      addEventListener("keydown", event => {
+        if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey ||
+            event.altKey || event.isComposing || event.target.isContentEditable ||
+            event.target.closest?.("input, select, textarea")) return;
+        const key = event.key.toLowerCase();
+        if (key === " " && event.target.closest?.("button, summary, a")) return;
+        if (key === " " || key === "r") { event.preventDefault(); reset(); }
+        else if (key === "c") openCalibration();
+        else if (key === "a") openRobotCalibration();
+        else if (key === "s") startStillTest();
+        else if (key === "escape" || key === "q") closeCalibration();
+      });
+      if ("ResizeObserver" in window) new ResizeObserver(resize).observe(viewport);
+      else addEventListener("resize", resize);
+      resize();
+      connectIK();
       updateRobotOperatorAxes();
       let previousRenderAt = performance.now();
       (function render(now) {
@@ -516,7 +794,16 @@ UR5: disconnected</pre></aside>
         const dt = Math.min(.05, Math.max(0, (now - previousRenderAt) / 1000)); previousRenderAt = now;
         if (latestAt && Date.now() / 1000 - latestAt > .75 && !streamIsStale) {
           streamIsStale = true; teleopEnabled = false; ikBound = false; ikSummary = "HOLD - iPhone stream stale";
-          status.textContent = "iPhone pose stream stale - robot target held"; status.style.color = "#b42318";
+          setStatus("iPhone 位姿超时，等待新数据。", "error");
+          if (calibration.mode === "phone" && calibration.phase === "idle") {
+            calibrationAction.disabled = true;
+            calibrationReading.textContent = "等待手机位姿";
+          }
+          if (stillDeadline) {
+            stillDeadline = 0;
+            stillSamples = [];
+            result.textContent = "测试期间跟踪中断，恢复连接后重试。";
+          }
         }
         updateRobotJoints(dt); controls.update(); updateAxisLabels(); renderer.render(scene, camera);
       })(performance.now()); connect();
